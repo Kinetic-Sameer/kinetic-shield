@@ -30,6 +30,10 @@ Audits are configuration review only, with no active scanning of client systems.
 | Testing | xUnit, Testcontainers, Vitest, React Testing Library |
 | CI | GitHub Actions with dependency scanning |
 
+## API
+
+The API contract is designed first, as an OpenAPI 3.1 spec in [`docs/api/openapi.yaml`](docs/api/openapi.yaml). See [docs/api](docs/api/README.md) to view it in Swagger UI.
+
 ## Security of the app itself
 
 Because it is a security product, the app is built to be a showcase: OWASP Top 10 mitigations, security headers, rate-limited login, secrets kept out of the repo, evidence files checked by content and hashed with SHA-256, an append-only audit trail, and strict data isolation between shops. See [SECURITY.md](SECURITY.md).
@@ -55,6 +59,7 @@ Setup instructions arrive in sprint 1.
 ## Changelog
 
 - **Day 0:** Repo, README, licence, security policy, sprint plan.
+- **Day 0:** Design-first OpenAPI 3.1 spec for the MVP API, with a Swagger UI viewer and a lint check in CI.
 
 ## Licence
 

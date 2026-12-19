@@ -1,0 +1,1893 @@
+openapi: 3.1.0
+info:
+  title: Kinetic Shield API
+  version: 0.1.0
+  summary: Guided security health checks for small independent shops.
+  description: |
+    Design-first contract for the Kinetic Shield MVP API. The ASP.NET Core API
+    implements this document; the React client generates its typed client from it.
+
+    ## Conventions
+    - JSON with camelCase properties, ISO 8601 UTC timestamps, UUID ids.
+    - Auth: `POST /auth/login` returns a 15-minute JWT access token and sets a
+      rotating refresh token in an `HttpOnly; Secure; SameSite=Strict` cookie.
+      Send `Authorization: Bearer <token>` on every other call.
+    - Roles: `Admin`, `Auditor`, `Owner`. Owners only see clients they belong to.
+      This is enforced by API policies, never only in the UI. Each operation lists
+      its roles in `x-roles`.
+    - Errors use RFC 9457 Problem Details (`application/problem+json`) with a `traceId`.
+    - Validation errors return 400 with per-field `errors`; state conflicts return 409.
+    - Paging: `?page=1&pageSize=25` (max 100), responses are `{ items, page, pageSize, totalCount }`.
+    - Concurrency: editable resources return an `ETag`; updates send `If-Match`
+      and get 412 when stale.
+    - Rate limits: 5 login attempts per minute per IP, 100 requests per minute per user.
+    - Every write records an AuditEvent.
+    - Engagement status only moves forward: Draft, Scoped, InProgress, Completed,
+      Reported. Skipping a step returns 409.
+
+    Endpoints marked *after MVP* in the product spec (CPE search, vulnerability
+    alerts, AI recommendations and chat) are not in this version.
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: http://localhost:5080/api/v1
+    description: Local development
+  - url: https://api.example.com/api/v1
+    description: Production (placeholder domain)
+security:
+  - bearerAuth: []
+tags:
+  - name: Auth
+    description: Sign-in, token refresh and invites.
+  - name: Me
+    description: The signed-in user.
+  - name: Clients
+    description: The shops being audited.
+  - name: Members
+    description: Owner portal access to a client.
+  - name: Sites
+    description: Physical locations of a client.
+  - name: Assets
+    description: Devices and services at a site.
+  - name: Templates
+    description: Checklist templates and their controls.
+  - name: Engagements
+    description: An audit of a client, from scope to report.
+  - name: Results
+    description: Checklist results and evidence.
+  - name: Findings
+    description: Failed controls turned into risks with fixes.
+  - name: Reports
+    description: Web and PDF reports.
+  - name: Audit trail
+    description: Append-only record of every write.
+  - name: Health
+    description: Liveness and readiness.
+
+paths:
+  # ---------------------------------------------------------------- Auth
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Create an auditor account
+      description: Open registration for the MVP; becomes invite-only later.
+      operationId: register
+      security: []
+      x-roles: [Anyone]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterRequest' }
+      responses:
+        '201':
+          description: Account created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Sign in with email and password
+      operationId: login
+      security: []
+      x-roles: [Anyone]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: Signed in. The refresh token is set as a cookie.
+          headers:
+            Set-Cookie: { $ref: '#/components/headers/RefreshCookie' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Rotate the refresh token and get a new access token
+      description: Uses the refresh cookie, not the bearer token. A reused refresh token revokes the whole token family.
+      operationId: refreshToken
+      security:
+        - refreshCookie: []
+      x-roles: [Signed in]
+      responses:
+        '200':
+          description: New access token; a new refresh cookie replaces the old one.
+          headers:
+            Set-Cookie: { $ref: '#/components/headers/RefreshCookie' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Revoke the refresh token
+      operationId: logout
+      security:
+        - refreshCookie: []
+      x-roles: [Signed in]
+      responses:
+        '204':
+          description: Signed out; the refresh cookie is cleared.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /auth/accept-invite:
+    post:
+      tags: [Auth, Members]
+      summary: Set a password from an owner invite token
+      operationId: acceptInvite
+      security: []
+      x-roles: [Anyone with a valid token]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AcceptInviteRequest' }
+      responses:
+        '200':
+          description: Password set and signed in.
+          headers:
+            Set-Cookie: { $ref: '#/components/headers/RefreshCookie' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '410':
+          description: The invite token has expired or was already used.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetails' }
+
+  # ---------------------------------------------------------------- Me
+  /me:
+    get:
+      tags: [Me]
+      summary: Current user and roles
+      operationId: getMe
+      x-roles: [Signed in]
+      responses:
+        '200':
+          description: The signed-in user.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /me/clients:
+    get:
+      tags: [Me, Members]
+      summary: The shops this owner belongs to
+      operationId: listMyClients
+      x-roles: [Owner]
+      responses:
+        '200':
+          description: Clients the owner is a member of.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ClientSummary' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  # ---------------------------------------------------------------- Clients
+  /clients:
+    get:
+      tags: [Clients]
+      summary: List clients
+      description: Owners see only the clients they belong to.
+      operationId: listClients
+      x-roles: [Auditor, Owner (own only)]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Search'
+        - $ref: '#/components/parameters/Sort'
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/ClientStatus' }
+      responses:
+        '200':
+          description: A page of clients.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClientPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Clients]
+      summary: Create a client
+      operationId: createClient
+      x-roles: [Auditor]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClientInput' }
+            example:
+              businessName: Corner Cup Coffee
+              sector: Cafe
+              contactName: Sam Patel
+              contactEmail: sam@example.com
+              staffCount: 6
+      responses:
+        '201':
+          description: Client created.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Client' }
+              example:
+                id: 3f1c2a9e-5b7d-4e8a-9c21-7d4e5f6a8b90
+                businessName: Corner Cup Coffee
+                sector: Cafe
+                contactName: Sam Patel
+                contactEmail: sam@example.com
+                staffCount: 6
+                status: Active
+                siteCount: 0
+                openFindings: 0
+                createdAt: '2027-01-04T10:15:00Z'
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /clients/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Clients]
+      summary: Client detail with summary counts
+      operationId: getClient
+      x-roles: [Auditor, Owner]
+      responses:
+        '200':
+          description: The client.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Client' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Clients]
+      summary: Update a client
+      operationId: updateClient
+      x-roles: [Auditor]
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClientInput' }
+      responses:
+        '200':
+          description: Updated client.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Client' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+    delete:
+      tags: [Clients]
+      summary: Archive a client (soft delete)
+      operationId: archiveClient
+      x-roles: [Auditor]
+      responses:
+        '204': { description: 'Client archived.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /clients/{id}/members:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Members]
+      summary: Invite a shop owner by email
+      description: Sends a one-time link; the owner sets a password with `POST /auth/accept-invite`.
+      operationId: inviteMember
+      x-roles: [Auditor]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InviteRequest' }
+      responses:
+        '201':
+          description: Invite created and sent.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Member' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /clients/{id}/fix-plan:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Findings, Members]
+      summary: The owner's fix plan
+      description: Open findings across the client's engagements, sorted by severity, then effort, then date, with plain-language risk and fix.
+      operationId: getFixPlan
+      x-roles: [Owner, Auditor]
+      responses:
+        '200':
+          description: The fix plan.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FixPlan' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ---------------------------------------------------------------- Sites
+  /clients/{id}/sites:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Sites]
+      summary: List a client's sites
+      operationId: listSites
+      x-roles: [Auditor]
+      responses:
+        '200':
+          description: Sites for the client.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Site' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Sites]
+      summary: Add a site
+      operationId: createSite
+      x-roles: [Auditor]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SiteInput' }
+      responses:
+        '201':
+          description: Site created.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Site' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /sites/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    put:
+      tags: [Sites]
+      summary: Edit a site
+      operationId: updateSite
+      x-roles: [Auditor]
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SiteInput' }
+      responses:
+        '200':
+          description: Updated site.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Site' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+    delete:
+      tags: [Sites]
+      summary: Remove a site
+      operationId: deleteSite
+      x-roles: [Auditor]
+      responses:
+        '204': { description: 'Site removed.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  # ---------------------------------------------------------------- Assets
+  /sites/{id}/assets:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Assets]
+      summary: List a site's assets
+      operationId: listAssets
+      x-roles: [Auditor]
+      parameters:
+        - name: type
+          in: query
+          schema: { $ref: '#/components/schemas/AssetType' }
+      responses:
+        '200':
+          description: Assets at the site.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Asset' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Assets]
+      summary: Add an asset
+      operationId: createAsset
+      x-roles: [Auditor]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AssetInput' }
+      responses:
+        '201':
+          description: Asset created.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Asset' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /assets/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Assets]
+      summary: Asset detail
+      operationId: getAsset
+      x-roles: [Auditor]
+      responses:
+        '200':
+          description: The asset.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Asset' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Assets]
+      summary: Edit an asset
+      operationId: updateAsset
+      x-roles: [Auditor]
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AssetInput' }
+      responses:
+        '200':
+          description: Updated asset.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Asset' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+    delete:
+      tags: [Assets]
+      summary: Remove an asset
+      operationId: deleteAsset
+      x-roles: [Auditor]
+      responses:
+        '204': { description: 'Asset removed.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ---------------------------------------------------------------- Templates
+  /templates:
+    get:
+      tags: [Templates]
+      summary: List checklist templates
+      operationId: listTemplates
+      x-roles: [Auditor, Admin]
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/TemplateStatus' }
+      responses:
+        '200':
+          description: Templates.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/TemplateSummary' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Templates]
+      summary: Create a template draft
+      operationId: createTemplate
+      x-roles: [Admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TemplateInput' }
+      responses:
+        '201':
+          description: Draft created.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Template' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /templates/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Templates]
+      summary: Template with its controls
+      operationId: getTemplate
+      x-roles: [Admin, Auditor]
+      responses:
+        '200':
+          description: The template.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Template' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Templates]
+      summary: Update a template draft
+      description: Published templates are frozen and return 409.
+      operationId: updateTemplate
+      x-roles: [Admin]
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TemplateInput' }
+      responses:
+        '200':
+          description: Updated template.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Template' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+
+  /templates/{id}/publish:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Templates]
+      summary: Freeze a version so audits can use it
+      operationId: publishTemplate
+      x-roles: [Admin]
+      responses:
+        '200':
+          description: Template published.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Template' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /templates/{id}/controls:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Templates]
+      summary: Add a control to a template draft
+      operationId: createControl
+      x-roles: [Admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ControlInput' }
+      responses:
+        '201':
+          description: Control created.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Control' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /controls/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    put:
+      tags: [Templates]
+      summary: Edit a control
+      operationId: updateControl
+      x-roles: [Admin]
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ControlInput' }
+      responses:
+        '200':
+          description: Updated control.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Control' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+    delete:
+      tags: [Templates]
+      summary: Remove a control from a template draft
+      operationId: deleteControl
+      x-roles: [Admin]
+      responses:
+        '204': { description: 'Control removed.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  # ---------------------------------------------------------------- Engagements
+  /clients/{id}/engagements:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Engagements]
+      summary: List audits for a client
+      operationId: listEngagements
+      x-roles: [Auditor]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Sort'
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/EngagementStatus' }
+      responses:
+        '200':
+          description: A page of engagements.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EngagementPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Engagements]
+      summary: Start a new audit (Draft)
+      operationId: createEngagement
+      x-roles: [Auditor]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EngagementCreate' }
+      responses:
+        '201':
+          description: Engagement created in Draft.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Engagement' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /engagements/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Engagements]
+      summary: Audit detail, scope and dates
+      operationId: getEngagement
+      x-roles: [Auditor, Owner (read)]
+      responses:
+        '200':
+          description: The engagement.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Engagement' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Engagements]
+      summary: Edit scope and dates
+      description: Scope can only change while the engagement is in Draft.
+      operationId: updateEngagement
+      x-roles: [Auditor]
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EngagementUpdate' }
+      responses:
+        '200':
+          description: Updated engagement.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Engagement' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+
+  /engagements/{id}/scope/sign:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Engagements]
+      summary: Record signed authorisation (Draft to Scoped)
+      description: Unlocks testing. The signature, signer and timestamp are written to the audit trail.
+      operationId: signScope
+      x-roles: [Auditor, Owner]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ScopeSignature' }
+      responses:
+        '200':
+          description: Scope signed; status is Scoped.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Engagement' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /engagements/{id}/start:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Engagements]
+      summary: Start testing (Scoped to InProgress)
+      operationId: startEngagement
+      x-roles: [Auditor]
+      responses:
+        '200':
+          description: Engagement in progress.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Engagement' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /engagements/{id}/complete:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Engagements]
+      summary: Complete the audit (InProgress to Completed)
+      description: Returns 409 while any control has no result.
+      operationId: completeEngagement
+      x-roles: [Auditor]
+      responses:
+        '200':
+          description: Engagement completed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Engagement' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  # ---------------------------------------------------------------- Results and evidence
+  /engagements/{id}/results:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Results]
+      summary: Every control with its result, for the wizard
+      operationId: listResults
+      x-roles: [Auditor]
+      responses:
+        '200':
+          description: Controls of the engagement's template with their results.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ControlResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /engagements/{id}/results/{controlId}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - name: controlId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      tags: [Results]
+      summary: Save a result and notes (autosave)
+      description: Only allowed while the engagement is InProgress. With `createFinding`, a failed result creates a draft finding.
+      operationId: saveResult
+      x-roles: [Auditor]
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResultInput' }
+            example:
+              result: Fail
+              notes: Router admin page still uses the ISP default password printed on the sticker.
+              createFinding: true
+      responses:
+        '200':
+          description: Saved.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ControlResult' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+
+  /results/{id}/evidence:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Results]
+      summary: Upload an evidence file
+      description: |
+        Multipart upload, 10 MB max, PNG, JPEG or PDF only. The type is checked
+        by content (magic bytes), not by extension, and the file is hashed with SHA-256.
+      operationId: uploadEvidence
+      x-roles: [Auditor]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  contentMediaType: application/octet-stream
+                caption:
+                  type: string
+                  maxLength: 500
+            encoding:
+              file:
+                contentType: image/png, image/jpeg, application/pdf
+      responses:
+        '201':
+          description: Evidence stored.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Evidence' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413':
+          description: File larger than 10 MB.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetails' }
+        '415':
+          description: File type not allowed.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetails' }
+
+  /evidence/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Results]
+      summary: Get a signed, short-lived download URL
+      operationId: getEvidence
+      x-roles: [Auditor, Owner (read)]
+      responses:
+        '200':
+          description: Evidence metadata with a download URL.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EvidenceDownload' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Results]
+      summary: Remove evidence
+      operationId: deleteEvidence
+      x-roles: [Auditor]
+      responses:
+        '204': { description: 'Evidence removed.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  # ---------------------------------------------------------------- Findings
+  /engagements/{id}/findings:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Findings]
+      summary: List findings for an audit
+      operationId: listFindings
+      x-roles: [Auditor, Owner (read)]
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/FindingStatus' }
+        - name: severity
+          in: query
+          schema: { $ref: '#/components/schemas/Severity' }
+      responses:
+        '200':
+          description: Findings.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Finding' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Findings]
+      summary: Add a finding
+      operationId: createFinding
+      x-roles: [Auditor]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FindingInput' }
+      responses:
+        '201':
+          description: Finding created.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Finding' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /findings/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    put:
+      tags: [Findings]
+      summary: Edit severity, risk and fix
+      operationId: updateFinding
+      x-roles: [Auditor]
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FindingInput' }
+      responses:
+        '200':
+          description: Updated finding.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Finding' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+
+  /findings/{id}/status:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Findings]
+      summary: Change a finding's status
+      description: Owners may only move a finding to Fixed (prefer `owner-update`); only auditors can set Verified or AcceptedRisk.
+      operationId: changeFindingStatus
+      x-roles: [Auditor, Owner (to Fixed)]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FindingStatusChange' }
+      responses:
+        '200':
+          description: Status changed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Finding' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /findings/{id}/owner-update:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Findings, Members]
+      summary: Owner marks a fix done
+      description: Sets the finding to Fixed with an optional note or photo. The auditor then verifies it.
+      operationId: ownerUpdateFinding
+      x-roles: [Owner]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                note:
+                  type: string
+                  maxLength: 2000
+                photo:
+                  type: string
+                  contentMediaType: application/octet-stream
+            encoding:
+              photo:
+                contentType: image/png, image/jpeg
+      responses:
+        '200':
+          description: Finding marked Fixed, awaiting verification.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Finding' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  # ---------------------------------------------------------------- Reports
+  /engagements/{id}/report:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Reports]
+      summary: Queue PDF report generation
+      description: Moves a Completed engagement to Reported once the PDF is ready.
+      operationId: queueReport
+      x-roles: [Auditor]
+      responses:
+        '202':
+          description: Job queued.
+          headers:
+            Location:
+              description: URL of the PDF, available when the job finishes.
+              schema: { type: string, format: uri-reference }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReportJob' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    get:
+      tags: [Reports]
+      summary: Report data for the web view
+      operationId: getReport
+      x-roles: [Auditor, Owner]
+      responses:
+        '200':
+          description: The report.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Report' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /reports/{jobId}/pdf:
+    parameters:
+      - name: jobId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [Reports]
+      summary: Download the PDF when ready
+      operationId: downloadReportPdf
+      x-roles: [Auditor, Owner]
+      responses:
+        '200':
+          description: The PDF.
+          content:
+            application/pdf:
+              schema:
+                type: string
+                contentMediaType: application/pdf
+        '202':
+          description: Still generating; poll again later.
+          headers:
+            Retry-After:
+              schema: { type: integer }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReportJob' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ---------------------------------------------------------------- Audit trail
+  /engagements/{id}/events:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Audit trail]
+      summary: Audit trail for an engagement
+      operationId: listEngagementEvents
+      x-roles: [Auditor]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: A page of audit events, newest first.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditEventPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ---------------------------------------------------------------- Health
+  /health:
+    get:
+      tags: [Health]
+      summary: Liveness and database check
+      operationId: getHealth
+      security: []
+      x-roles: [Anyone]
+      responses:
+        '200':
+          description: Healthy.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+        '503':
+          description: Unhealthy (for example, the database is unreachable).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 15-minute access token from login, refresh or accept-invite.
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: ks_refresh
+      description: Rotating refresh token. HttpOnly, Secure, SameSite=Strict, scoped to /api/v1/auth.
+
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    PageSize:
+      name: pageSize
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+    Search:
+      name: search
+      in: query
+      schema: { type: string, maxLength: 200 }
+    Sort:
+      name: sort
+      in: query
+      description: Field and direction, such as `createdAt:desc`.
+      schema:
+        type: string
+        pattern: '^[a-zA-Z]+:(asc|desc)$'
+        example: createdAt:desc
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: The ETag from the last read. A stale value returns 412.
+      schema: { type: string, example: '"3"' }
+
+  headers:
+    ETag:
+      description: Version of the resource, for `If-Match`.
+      schema: { type: string, example: '"1"' }
+    Location:
+      description: URL of the created resource.
+      schema: { type: string, format: uri-reference }
+    RefreshCookie:
+      description: '`ks_refresh=<token>; Path=/api/v1/auth; HttpOnly; Secure; SameSite=Strict`'
+      schema: { type: string }
+
+  responses:
+    ValidationError:
+      description: Validation failed.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetails' }
+          example:
+            type: https://httpstatuses.io/400
+            title: Validation failed
+            status: 400
+            errors:
+              contactEmail: [Must be a valid email address.]
+            traceId: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+    Unauthorized:
+      description: Missing or invalid credentials.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetails' }
+    Forbidden:
+      description: Signed in, but the role or client membership does not allow this.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetails' }
+    NotFound:
+      description: Not found, or not visible to this user.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetails' }
+    Conflict:
+      description: The request conflicts with the resource's current state.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetails' }
+    PreconditionFailed:
+      description: The `If-Match` ETag is stale. Read the resource again and retry.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetails' }
+    TooManyRequests:
+      description: Rate limit exceeded.
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetails' }
+
+  schemas:
+    # -------- Common
+    ProblemDetails:
+      type: object
+      description: RFC 9457 Problem Details.
+      required: [type, title, status]
+      properties:
+        type: { type: string, format: uri-reference }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string, format: uri-reference }
+        errors:
+          type: object
+          description: Field name to messages.
+          additionalProperties:
+            type: array
+            items: { type: string }
+        traceId: { type: string }
+    PageMeta:
+      type: object
+      required: [page, pageSize, totalCount]
+      properties:
+        page: { type: integer, minimum: 1 }
+        pageSize: { type: integer, minimum: 1, maximum: 100 }
+        totalCount: { type: integer, minimum: 0 }
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [Healthy, Degraded, Unhealthy] }
+        checks:
+          type: object
+          additionalProperties: { type: string }
+
+    # -------- Auth and users
+    Role:
+      type: string
+      enum: [Admin, Auditor, Owner]
+    RegisterRequest:
+      type: object
+      required: [email, password, displayName]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, format: password, minLength: 12, writeOnly: true }
+        displayName: { type: string, maxLength: 100 }
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, format: password, writeOnly: true }
+    AcceptInviteRequest:
+      type: object
+      required: [token, password]
+      properties:
+        token: { type: string, writeOnly: true }
+        password: { type: string, format: password, minLength: 12, writeOnly: true }
+        displayName: { type: string, maxLength: 100 }
+    TokenResponse:
+      type: object
+      required: [accessToken, expiresIn, tokenType]
+      properties:
+        accessToken: { type: string }
+        tokenType: { type: string, const: Bearer }
+        expiresIn: { type: integer, description: 'Seconds until the access token expires.', example: 900 }
+        user: { $ref: '#/components/schemas/User' }
+    User:
+      type: object
+      required: [id, email, displayName, roles]
+      properties:
+        id: { type: string, format: uuid, readOnly: true }
+        email: { type: string, format: email }
+        displayName: { type: string }
+        roles:
+          type: array
+          items: { $ref: '#/components/schemas/Role' }
+        createdAt: { type: string, format: date-time, readOnly: true }
+
+    # -------- Clients and members
+    Sector:
+      type: string
+      enum: [Cafe, Restaurant, Salon, Bookshop, Retail, Other]
+    ClientStatus:
+      type: string
+      enum: [Active, Archived]
+    ClientInput:
+      type: object
+      required: [businessName, sector, contactName, contactEmail]
+      properties:
+        businessName: { type: string, maxLength: 200 }
+        sector: { $ref: '#/components/schemas/Sector' }
+        contactName: { type: string, maxLength: 100 }
+        contactEmail: { type: string, format: email }
+        contactPhone: { type: string, maxLength: 30 }
+        staffCount: { type: integer, minimum: 1, maximum: 15 }
+    ClientSummary:
+      type: object
+      required: [id, businessName, sector, status]
+      properties:
+        id: { type: string, format: uuid }
+        businessName: { type: string }
+        sector: { $ref: '#/components/schemas/Sector' }
+        status: { $ref: '#/components/schemas/ClientStatus' }
+        openFindings: { type: integer, minimum: 0 }
+        lastAuditAt: { type: [string, 'null'], format: date-time }
+    Client:
+      allOf:
+        - $ref: '#/components/schemas/ClientInput'
+        - type: object
+          required: [id, status, siteCount, openFindings, createdAt]
+          properties:
+            id: { type: string, format: uuid, readOnly: true }
+            status: { $ref: '#/components/schemas/ClientStatus' }
+            siteCount: { type: integer, minimum: 0, readOnly: true }
+            openFindings: { type: integer, minimum: 0, readOnly: true }
+            createdAt: { type: string, format: date-time, readOnly: true }
+            updatedAt: { type: string, format: date-time, readOnly: true }
+    ClientPage:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/ClientSummary' }
+    InviteRequest:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, format: email }
+        name: { type: string, maxLength: 100 }
+    Member:
+      type: object
+      required: [id, clientId, email, status]
+      properties:
+        id: { type: string, format: uuid }
+        clientId: { type: string, format: uuid }
+        userId: { type: [string, 'null'], format: uuid }
+        email: { type: string, format: email }
+        name: { type: string }
+        status: { type: string, enum: [Invited, Active, Revoked] }
+        inviteExpiresAt: { type: [string, 'null'], format: date-time }
+
+    # -------- Sites and assets
+    SiteInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, maxLength: 200 }
+        addressLine1: { type: string, maxLength: 200 }
+        addressLine2: { type: string, maxLength: 200 }
+        city: { type: string, maxLength: 100 }
+        postcode: { type: string, maxLength: 20 }
+        notes: { type: string, maxLength: 2000 }
+    Site:
+      allOf:
+        - $ref: '#/components/schemas/SiteInput'
+        - type: object
+          required: [id, clientId, assetCount]
+          properties:
+            id: { type: string, format: uuid, readOnly: true }
+            clientId: { type: string, format: uuid, readOnly: true }
+            assetCount: { type: integer, minimum: 0, readOnly: true }
+            createdAt: { type: string, format: date-time, readOnly: true }
+    AssetType:
+      type: string
+      enum: [Router, WifiNetwork, Laptop, Desktop, Phone, Tablet, CardTerminal, Printer, CloudService, Other]
+    AssetInput:
+      type: object
+      required: [name, type]
+      properties:
+        name: { type: string, maxLength: 200, example: Back office router }
+        type: { $ref: '#/components/schemas/AssetType' }
+        vendor: { type: string, maxLength: 100, example: TP-Link }
+        model: { type: string, maxLength: 100, example: Archer AX55 }
+        version: { type: string, maxLength: 100, description: 'Firmware, OS or app version.' }
+        cpeName: { type: [string, 'null'], maxLength: 300, description: 'Optional CPE 2.3 name, used for vulnerability monitoring after MVP.' }
+        notes: { type: string, maxLength: 2000 }
+    Asset:
+      allOf:
+        - $ref: '#/components/schemas/AssetInput'
+        - type: object
+          required: [id, siteId]
+          properties:
+            id: { type: string, format: uuid, readOnly: true }
+            siteId: { type: string, format: uuid, readOnly: true }
+            createdAt: { type: string, format: date-time, readOnly: true }
+            updatedAt: { type: string, format: date-time, readOnly: true }
+
+    # -------- Templates and controls
+    TemplateStatus:
+      type: string
+      enum: [Draft, Published, Retired]
+    TemplateInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, maxLength: 200, example: Small shop baseline }
+        description: { type: string, maxLength: 2000 }
+    TemplateSummary:
+      type: object
+      required: [id, name, version, status, controlCount]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        version: { type: integer, minimum: 1 }
+        status: { $ref: '#/components/schemas/TemplateStatus' }
+        controlCount: { type: integer, minimum: 0 }
+        publishedAt: { type: [string, 'null'], format: date-time }
+    Template:
+      allOf:
+        - $ref: '#/components/schemas/TemplateSummary'
+        - type: object
+          required: [controls]
+          properties:
+            description: { type: string }
+            controls:
+              type: array
+              items: { $ref: '#/components/schemas/Control' }
+    ControlInput:
+      type: object
+      required: [code, title, category, defaultSeverity]
+      properties:
+        code: { type: string, maxLength: 20, example: FW-01 }
+        title: { type: string, maxLength: 200, example: Router admin password changed from default }
+        category:
+          type: string
+          enum: [Firewalls, SecureConfiguration, UserAccess, MalwareProtection, PatchManagement, Backup, Payments, Awareness]
+        guidance: { type: string, maxLength: 4000, description: 'How the auditor checks the control.' }
+        defaultSeverity: { $ref: '#/components/schemas/Severity' }
+        defaultRisk: { type: string, maxLength: 2000, description: 'Plain-language risk used when the control fails.' }
+        defaultFix: { type: string, maxLength: 4000, description: 'Plain-language fix used when the control fails.' }
+        mappings:
+          type: array
+          description: Framework references.
+          items:
+            type: object
+            required: [framework, reference]
+            properties:
+              framework: { type: string, enum: [CyberEssentials, CisV8Ig1] }
+              reference: { type: string, example: '4.1' }
+        order: { type: integer, minimum: 0 }
+    Control:
+      allOf:
+        - $ref: '#/components/schemas/ControlInput'
+        - type: object
+          required: [id, templateId]
+          properties:
+            id: { type: string, format: uuid, readOnly: true }
+            templateId: { type: string, format: uuid, readOnly: true }
+
+    # -------- Engagements
+    EngagementStatus:
+      type: string
+      enum: [Draft, Scoped, InProgress, Completed, Reported]
+    EngagementCreate:
+      type: object
+      required: [templateId, siteIds]
+      properties:
+        templateId: { type: string, format: uuid, description: 'Must be a Published template.' }
+        siteIds:
+          type: array
+          minItems: 1
+          items: { type: string, format: uuid }
+        scopeStatement: { type: string, maxLength: 4000 }
+        plannedDate: { type: string, format: date }
+    EngagementUpdate:
+      type: object
+      properties:
+        siteIds:
+          type: array
+          minItems: 1
+          items: { type: string, format: uuid }
+        scopeStatement: { type: string, maxLength: 4000 }
+        plannedDate: { type: string, format: date }
+    ScopeSignature:
+      type: object
+      required: [signerName, agreed]
+      properties:
+        signerName: { type: string, maxLength: 100 }
+        signerRole: { type: string, maxLength: 100, example: Owner }
+        agreed: { type: boolean, const: true, description: 'Confirms the signer authorises the audit as scoped.' }
+        signatureImage: { type: string, contentEncoding: base64, contentMediaType: image/png, description: 'Optional drawn signature.' }
+    Engagement:
+      type: object
+      required: [id, clientId, templateId, templateVersion, status, siteIds, progress, createdAt]
+      properties:
+        id: { type: string, format: uuid, readOnly: true }
+        clientId: { type: string, format: uuid }
+        templateId: { type: string, format: uuid }
+        templateVersion: { type: integer }
+        status: { $ref: '#/components/schemas/EngagementStatus' }
+        siteIds:
+          type: array
+          items: { type: string, format: uuid }
+        scopeStatement: { type: string }
+        plannedDate: { type: [string, 'null'], format: date }
+        scopeSignedAt: { type: [string, 'null'], format: date-time }
+        scopeSignedBy: { type: [string, 'null'] }
+        startedAt: { type: [string, 'null'], format: date-time }
+        completedAt: { type: [string, 'null'], format: date-time }
+        auditorId: { type: string, format: uuid }
+        progress:
+          type: object
+          required: [total, answered]
+          properties:
+            total: { type: integer, minimum: 0 }
+            answered: { type: integer, minimum: 0 }
+            failed: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time, readOnly: true }
+    EngagementPage:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/Engagement' }
+
+    # -------- Results and evidence
+    ResultValue:
+      type: string
+      enum: [Pass, Fail, Partial, NotApplicable]
+    ResultInput:
+      type: object
+      required: [result]
+      properties:
+        result: { $ref: '#/components/schemas/ResultValue' }
+        notes: { type: string, maxLength: 4000 }
+        assetIds:
+          type: array
+          description: Assets the result applies to.
+          items: { type: string, format: uuid }
+        createFinding:
+          type: boolean
+          default: false
+          description: With Fail or Partial, create a draft finding from the control's defaults.
+    ControlResult:
+      type: object
+      required: [id, engagementId, control]
+      properties:
+        id: { type: [string, 'null'], format: uuid, description: 'Null until the first save.' }
+        engagementId: { type: string, format: uuid }
+        control: { $ref: '#/components/schemas/Control' }
+        result:
+          oneOf:
+            - $ref: '#/components/schemas/ResultValue'
+            - type: 'null'
+        notes: { type: [string, 'null'] }
+        assetIds:
+          type: array
+          items: { type: string, format: uuid }
+        evidence:
+          type: array
+          items: { $ref: '#/components/schemas/Evidence' }
+        findingId: { type: [string, 'null'], format: uuid, description: 'The finding created from this result, if any.' }
+        etag: { type: [string, 'null'] }
+        updatedAt: { type: [string, 'null'], format: date-time }
+    Evidence:
+      type: object
+      required: [id, resultId, fileName, contentType, sizeBytes, sha256, uploadedAt]
+      properties:
+        id: { type: string, format: uuid }
+        resultId: { type: string, format: uuid }
+        fileName: { type: string }
+        contentType: { type: string, enum: [image/png, image/jpeg, application/pdf] }
+        sizeBytes: { type: integer, maximum: 10485760 }
+        sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        caption: { type: [string, 'null'] }
+        uploadedBy: { type: string, format: uuid }
+        uploadedAt: { type: string, format: date-time }
+    EvidenceDownload:
+      allOf:
+        - $ref: '#/components/schemas/Evidence'
+        - type: object
+          required: [downloadUrl, expiresAt]
+          properties:
+            downloadUrl: { type: string, format: uri }
+            expiresAt: { type: string, format: date-time }
+
+    # -------- Findings
+    Severity:
+      type: string
+      enum: [Critical, High, Medium, Low, Info]
+    Effort:
+      type: string
+      enum: [Quick, Moderate, Involved]
+      description: Rough effort for a small shop to fix.
+    FindingStatus:
+      type: string
+      enum: [Draft, Open, InProgress, Fixed, Verified, AcceptedRisk]
+    FindingInput:
+      type: object
+      required: [title, severity, risk, fix]
+      properties:
+        title: { type: string, maxLength: 200 }
+        controlId: { type: [string, 'null'], format: uuid }
+        severity: { $ref: '#/components/schemas/Severity' }
+        effort: { $ref: '#/components/schemas/Effort' }
+        risk: { type: string, maxLength: 2000, description: 'The risk in plain words.' }
+        fix: { type: string, maxLength: 4000, description: 'What to do, in plain words.' }
+        technicalDetail: { type: string, maxLength: 8000 }
+        assetIds:
+          type: array
+          items: { type: string, format: uuid }
+        dueDate: { type: [string, 'null'], format: date }
+    Finding:
+      allOf:
+        - $ref: '#/components/schemas/FindingInput'
+        - type: object
+          required: [id, engagementId, status, createdAt]
+          properties:
+            id: { type: string, format: uuid, readOnly: true }
+            engagementId: { type: string, format: uuid, readOnly: true }
+            status: { $ref: '#/components/schemas/FindingStatus' }
+            ownerNote: { type: [string, 'null'] }
+            ownerPhotoEvidenceId: { type: [string, 'null'], format: uuid }
+            fixedAt: { type: [string, 'null'], format: date-time }
+            verifiedAt: { type: [string, 'null'], format: date-time }
+            createdAt: { type: string, format: date-time, readOnly: true }
+            updatedAt: { type: string, format: date-time, readOnly: true }
+    FindingStatusChange:
+      type: object
+      required: [status]
+      properties:
+        status: { $ref: '#/components/schemas/FindingStatus' }
+        reason: { type: string, maxLength: 2000, description: 'Required for AcceptedRisk.' }
+    FixPlan:
+      type: object
+      required: [clientId, generatedAt, items]
+      properties:
+        clientId: { type: string, format: uuid }
+        generatedAt: { type: string, format: date-time }
+        items:
+          type: array
+          description: Sorted by severity, then effort, then date.
+          items:
+            type: object
+            required: [findingId, engagementId, title, severity, status, risk, fix]
+            properties:
+              findingId: { type: string, format: uuid }
+              engagementId: { type: string, format: uuid }
+              title: { type: string }
+              severity: { $ref: '#/components/schemas/Severity' }
+              effort: { $ref: '#/components/schemas/Effort' }
+              status: { $ref: '#/components/schemas/FindingStatus' }
+              risk: { type: string }
+              fix: { type: string }
+              dueDate: { type: [string, 'null'], format: date }
+
+    # -------- Reports
+    ReportJob:
+      type: object
+      required: [jobId, status]
+      properties:
+        jobId: { type: string, format: uuid }
+        status: { type: string, enum: [Queued, Running, Succeeded, Failed] }
+        queuedAt: { type: string, format: date-time }
+        finishedAt: { type: [string, 'null'], format: date-time }
+        pdfUrl: { type: [string, 'null'], format: uri-reference }
+    Report:
+      type: object
+      required: [engagementId, client, score, summary, findings, generatedAt]
+      properties:
+        engagementId: { type: string, format: uuid }
+        client: { $ref: '#/components/schemas/ClientSummary' }
+        score:
+          type: object
+          description: The one-page summary score for the owner.
+          required: [value, grade]
+          properties:
+            value: { type: integer, minimum: 0, maximum: 100 }
+            grade: { type: string, enum: [A, B, C, D, E] }
+        summary:
+          type: object
+          properties:
+            controlsTotal: { type: integer }
+            passed: { type: integer }
+            failed: { type: integer }
+            partial: { type: integer }
+            notApplicable: { type: integer }
+            findingsBySeverity:
+              type: object
+              additionalProperties: { type: integer }
+        findings:
+          type: array
+          items: { $ref: '#/components/schemas/Finding' }
+        latestJob:
+          oneOf:
+            - $ref: '#/components/schemas/ReportJob'
+            - type: 'null'
+        generatedAt: { type: string, format: date-time }
+
+    # -------- Audit trail
+    AuditEvent:
+      type: object
+      required: [id, occurredAt, actorId, action, entityType, entityId]
+      properties:
+        id: { type: string, format: uuid }
+        occurredAt: { type: string, format: date-time }
+        actorId: { type: string, format: uuid }
+        actorName: { type: string }
+        action: { type: string, enum: [Created, Updated, Deleted, StatusChanged, Signed, Uploaded, Downloaded] }
+        entityType: { type: string, example: ControlResult }
+        entityId: { type: string, format: uuid }
+        changes:
+          type: object
+          description: Field name to old and new values.
+          additionalProperties:
+            type: object
+            properties:
+              old: {}
+              new: {}
+        ipAddress: { type: string }
+        traceId: { type: string }
+    AuditEventPage:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/AuditEvent' }
