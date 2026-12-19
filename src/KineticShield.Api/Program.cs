@@ -1,3 +1,4 @@
+using KineticShield.Api.Health;
 using KineticShield.Application;
 using KineticShield.Infrastructure;
 
@@ -5,9 +6,12 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services
     .AddApplication()
-    .AddInfrastructure(builder.Configuration);
+    .AddInfrastructure(builder.Configuration)
+    .AddKineticShieldHealthChecks();
 
 var app = builder.Build();
+
+app.MapKineticShieldHealth();
 
 app.Run();
 
