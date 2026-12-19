@@ -1,0 +1,9 @@
+# Lint rules for docs/api/openapi.yaml (run: npx @redocly/cli lint)
+extends:
+  - recommended
+rules:
+  # The dev server is localhost and production has no domain yet.
+  no-server-example.com: off
+  # /health is public and has no client errors to describe.
+  operation-4xx-response:
+    severity: warn
