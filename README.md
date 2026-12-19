@@ -54,12 +54,34 @@ After the MVP: AI fix recommendations and a chat assistant grounded in the shop'
 
 ## Running locally
 
-Setup instructions arrive in sprint 1.
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). PostgreSQL and the React app join in the next few days.
+
+```bash
+dotnet build
+dotnet test
+dotnet run --project src/KineticShield.Api
+curl http://localhost:5080/api/v1/health
+# {"status":"Healthy","checks":{"self":"Healthy"}}
+```
+
+### Solution layout
+
+```
+src/
+  KineticShield.Domain           entities and business rules, no dependencies
+  KineticShield.Application      use cases, depends on Domain
+  KineticShield.Infrastructure   database and outside services, depends on Application
+  KineticShield.Api              ASP.NET Core host, depends on Application and Infrastructure
+tests/
+  KineticShield.Api.Tests            in-memory HTTP tests with WebApplicationFactory
+  KineticShield.Architecture.Tests   fail the build if a layer points the wrong way
+```
 
 ## Changelog
 
 - **Day 0:** Repo, README, licence, security policy, sprint plan.
 - **Day 0:** Design-first OpenAPI 3.1 spec for the MVP API, with a Swagger UI viewer and a lint check in CI.
+- **Day 1:** .NET 10 solution with clean architecture layers, `GET /health`, architecture tests and a build-and-test workflow.
 
 ## Licence
 
