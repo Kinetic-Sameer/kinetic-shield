@@ -36,7 +36,7 @@ Because it is a security product, the app is built to be a showcase: OWASP Top 1
 
 ## Roadmap
 
-The MVP is planned as 5 one-week sprints, one issue per day. Progress is tracked on the project board and in the milestones.
+The MVP is planned as 5 one-week sprints, one issue per day. Progress is tracked on the [project board](https://github.com/users/Kinetic-Sameer/projects/1) and in the [milestones](https://github.com/Kinetic-Sameer/kinetic-shield/milestones).
 
 | Sprint | Dates | Goal |
 | --- | --- | --- |
