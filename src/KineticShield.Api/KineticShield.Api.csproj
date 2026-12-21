@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <ProjectReference Include="..\KineticShield.Application\KineticShield.Application.csproj" />
+    <ProjectReference Include="..\KineticShield.Infrastructure\KineticShield.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>
