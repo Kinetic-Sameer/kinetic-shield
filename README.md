@@ -54,15 +54,41 @@ After the MVP: AI fix recommendations and a chat assistant grounded in the shop'
 
 ## Running locally
 
-You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). PostgreSQL and the React app join in the next few days.
+### Everything in Docker
+
+You need [Docker](https://docs.docker.com/get-started/get-docker/) with Compose. No password is stored in the repo, so generate one into `.env`, which Git ignores:
 
 ```bash
-dotnet build
-dotnet test
-dotnet run --project src/KineticShield.Api
-curl http://localhost:5080/api/v1/health
-# {"status":"Healthy","checks":{"self":"Healthy"}}
+echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" > .env
+docker compose up --build
+curl http://localhost:5080/health
+# {"status":"Healthy","checks":{"database":"Healthy","self":"Healthy"}}
 ```
+
+`docker compose down` stops both services and keeps the data in the `postgres-data` volume. PostgreSQL only reads the password when it first creates that volume, so to change the password, run `docker compose down --volumes` first. That deletes the local database.
+
+### API from your editor, database in Docker
+
+You also need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). Create `.env` as above, then copy the password into [user secrets](https://learn.microsoft.com/aspnet/core/security/app-secrets), which live in your user profile and not in the repo:
+
+```bash
+docker compose up -d db
+source .env
+dotnet user-secrets set "ConnectionStrings:Database" \
+  "Host=localhost;Database=kinetic_shield;Username=kinetic_shield;Password=$POSTGRES_PASSWORD" \
+  --project src/KineticShield.Api
+dotnet run --project src/KineticShield.Api
+```
+
+Both setups use port 5080, so stop the `api` container before running the API yourself.
+
+### Tests
+
+```bash
+dotnet test
+```
+
+Docker must be running: the API tests start their own throwaway PostgreSQL container.
 
 ### Solution layout
 
@@ -82,6 +108,7 @@ tests/
 - **Day 0:** Repo, README, licence, security policy, sprint plan.
 - **Day 0:** Design-first OpenAPI 3.1 spec for the MVP API, with a Swagger UI viewer and a lint check in CI.
 - **Day 1:** .NET 10 solution with clean architecture layers, `GET /health`, architecture tests and a build-and-test workflow.
+- **Day 2:** PostgreSQL and the API in Docker Compose, a database check in `/health`, and connection strings kept out of the repo.
 
 ## Licence
 
