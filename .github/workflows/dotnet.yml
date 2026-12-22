@@ -27,3 +27,26 @@ jobs:
         run: dotnet build --no-restore --configuration Release
       - name: Test
         run: dotnet test --no-build --configuration Release --logger "console;verbosity=normal"
+
+  # Proves the documented local setup works: both services start, the API can
+  # reach PostgreSQL, and data survives removing and recreating the containers.
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate a throwaway password
+        run: echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" > .env
+      - name: Start PostgreSQL and the API
+        run: docker compose up --build --detach --wait
+      - name: Check /health
+        run: curl --fail --silent --show-error --retry 10 --retry-delay 2 --retry-all-errors http://localhost:5080/health
+      - name: Check data survives a restart
+        run: |
+          query() { docker compose exec -T db psql -U kinetic_shield -d kinetic_shield -v ON_ERROR_STOP=1 -c "$1"; }
+          query "CREATE TABLE volume_check (id int)"
+          docker compose down
+          docker compose up --detach --wait db
+          query "SELECT * FROM volume_check"
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose logs

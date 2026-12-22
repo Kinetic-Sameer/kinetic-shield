@@ -1,15 +1,14 @@
 using System.Net;
 using System.Net.Http.Json;
 using KineticShield.Api.Health;
-using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace KineticShield.Api.Tests.Health;
 
 /// <summary>
-/// Boots the real API in memory (no network, no ports) and calls it over HTTP.
+/// Boots the real API in memory against a real PostgreSQL container and calls it over HTTP.
 /// </summary>
-public sealed class HealthEndpointTests(WebApplicationFactory<Program> factory)
-    : IClassFixture<WebApplicationFactory<Program>>
+public sealed class HealthEndpointTests(PostgresApiFactory factory)
+    : IClassFixture<PostgresApiFactory>
 {
     [Theory]
     [InlineData(HealthEndpoints.ApiPath)]
@@ -27,6 +26,7 @@ public sealed class HealthEndpointTests(WebApplicationFactory<Program> factory)
         Assert.NotNull(body);
         Assert.Equal("Healthy", body.Status);
         Assert.Equal("Healthy", body.Checks["self"]);
+        Assert.Equal("Healthy", body.Checks["database"]);
     }
 
     [Fact]

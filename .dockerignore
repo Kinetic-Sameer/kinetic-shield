@@ -1,0 +1,9 @@
+# Keeps secrets, Git history and local build output out of the image build.
+.git
+.env
+.env.*
+**/bin
+**/obj
+**/node_modules
+docs
+tests

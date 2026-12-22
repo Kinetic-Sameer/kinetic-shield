@@ -1,0 +1,36 @@
+# Local development: PostgreSQL and the API. See "Running locally" in the README.
+name: kinetic-shield
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: kinetic_shield
+      POSTGRES_USER: kinetic_shield
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env, see .env.example}
+    ports:
+      # 127.0.0.1 keeps the database off your local network.
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # PostgreSQL 18 images keep data in a versioned folder under this path, not in /data.
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      # Checks over TCP: during first-time setup PostgreSQL only listens on its socket.
+      test: ["CMD", "pg_isready", "--host=127.0.0.1", "--username=kinetic_shield", "--dbname=kinetic_shield"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: .
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Database: Host=db;Database=kinetic_shield;Username=kinetic_shield;Password=${POSTGRES_PASSWORD}
+    ports:
+      - "127.0.0.1:5080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  postgres-data:
