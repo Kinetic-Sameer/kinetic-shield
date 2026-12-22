@@ -6,8 +6,8 @@ namespace KineticShield.Api.Health;
 
 /// <summary>
 /// The health endpoint from the OpenAPI contract (operationId getHealth).
-/// Built on ASP.NET Core Health Checks, so adding a database check on Day 3
-/// is one line in <see cref="AddKineticShieldHealthChecks"/>.
+/// Built on ASP.NET Core Health Checks. The database check is registered by the
+/// Infrastructure layer, because only that layer knows the database is PostgreSQL.
 /// </summary>
 public static class HealthEndpoints
 {
@@ -20,7 +20,7 @@ public static class HealthEndpoints
     public static IServiceCollection AddKineticShieldHealthChecks(this IServiceCollection services)
     {
         services.AddHealthChecks()
-            // Proves the process is up and serving requests. A PostgreSQL check joins it on Day 3.
+            // Proves the process is up and serving requests.
             .AddCheck("self", () => HealthCheckResult.Healthy(), tags: ["live"]);
         return services;
     }

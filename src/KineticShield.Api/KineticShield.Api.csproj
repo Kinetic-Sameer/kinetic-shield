@@ -1,4 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <!-- Names the local secrets store. The secrets themselves live in your user profile, not the repo. -->
+    <UserSecretsId>kinetic-shield-api</UserSecretsId>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\KineticShield.Application\KineticShield.Application.csproj" />
     <ProjectReference Include="..\KineticShield.Infrastructure\KineticShield.Infrastructure.csproj" />
