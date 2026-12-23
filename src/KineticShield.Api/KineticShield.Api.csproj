@@ -6,6 +6,7 @@
   <ItemGroup>
     <!-- Only used by the dotnet ef command, so it is not published with the app. -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+    <PackageReference Include="Serilog.AspNetCore" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\KineticShield.Application\KineticShield.Application.csproj" />

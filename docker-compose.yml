@@ -25,7 +25,8 @@ services:
     build: .
     environment:
       ASPNETCORE_ENVIRONMENT: Development
-      ConnectionStrings__Database: Host=db;Database=kinetic_shield;Username=kinetic_shield;Password=${POSTGRES_PASSWORD}
+      # GSS (Kerberos) is off because the image has no Kerberos library, and looking for it prints non-JSON errors.
+      ConnectionStrings__Database: Host=db;Database=kinetic_shield;Username=kinetic_shield;Password=${POSTGRES_PASSWORD};GSS Encryption Mode=Disable
     ports:
       - "127.0.0.1:5080:8080"
     depends_on:

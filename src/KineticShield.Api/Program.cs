@@ -1,4 +1,5 @@
 using KineticShield.Api.Health;
+using KineticShield.Api.Logging;
 using KineticShield.Application;
 using KineticShield.Infrastructure;
 using KineticShield.Infrastructure.Persistence;
@@ -6,11 +7,14 @@ using KineticShield.Infrastructure.Persistence;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services
+    .AddKineticShieldLogging(builder.Configuration)
     .AddApplication()
     .AddInfrastructure(builder.Configuration)
     .AddKineticShieldHealthChecks();
 
 var app = builder.Build();
+
+app.UseKineticShieldRequestLogging();
 
 app.MapKineticShieldHealth();
 
