@@ -27,6 +27,10 @@ trim_trailing_whitespace = false
 [Makefile]
 indent_style = tab
 
+# EF Core writes these files, so do not hold them to our style rules.
+[**/Migrations/*.cs]
+generated_code = true
+
 # Test names read as sentences (Get_health_returns_200), so allow underscores there.
 [tests/**.cs]
 dotnet_diagnostic.CA1707.severity = none

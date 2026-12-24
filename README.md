@@ -82,6 +82,26 @@ dotnet run --project src/KineticShield.Api
 
 Both setups use port 5080, so stop the `api` container before running the API yourself.
 
+### Database changes
+
+EF Core migrations describe every schema change. In development the API applies them at startup; in any other environment it leaves the database alone. The first start on an empty database logs one `Failed executing DbCommand` error, because EF Core looks for its migration history table before creating it. That is expected. After changing an entity, add a migration (this needs the connection string from the step above):
+
+```bash
+dotnet tool restore
+dotnet ef migrations add <Name> \
+  --project src/KineticShield.Infrastructure \
+  --startup-project src/KineticShield.Api \
+  --output-dir Persistence/Migrations
+```
+
+### Logs
+
+The API logs one JSON object per line. Every line written during a request has a `RequestId`, and `@tr` holds the trace ID, which is also the middle part of the `traceId` in an error response. To find the logs behind an error:
+
+```bash
+docker compose logs api --no-log-prefix | grep <trace id>
+```
+
 ### Tests
 
 ```bash
@@ -109,6 +129,7 @@ tests/
 - **Day 0:** Design-first OpenAPI 3.1 spec for the MVP API, with a Swagger UI viewer and a lint check in CI.
 - **Day 1:** .NET 10 solution with clean architecture layers, `GET /health`, architecture tests and a build-and-test workflow.
 - **Day 2:** PostgreSQL and the API in Docker Compose, a database check in `/health`, and connection strings kept out of the repo.
+- **Day 3:** EF Core with a first migration that applies at startup in development, JSON logs with a request ID, and Problem Details for errors.
 
 ## Licence
 

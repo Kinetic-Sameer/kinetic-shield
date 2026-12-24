@@ -4,6 +4,11 @@
     <UserSecretsId>kinetic-shield-api</UserSecretsId>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Only used by the dotnet ef command, so it is not published with the app. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+    <PackageReference Include="Serilog.AspNetCore" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\KineticShield.Application\KineticShield.Application.csproj" />
     <ProjectReference Include="..\KineticShield.Infrastructure\KineticShield.Infrastructure.csproj" />
   </ItemGroup>
