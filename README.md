@@ -22,7 +22,7 @@ Audits are configuration review only, with no active scanning of client systems.
 
 | Layer | Choice |
 | --- | --- |
-| Front end | React, TypeScript, Vite, TanStack Query, React Router, React Hook Form and Zod |
+| Front end | React, TypeScript, Vite, Tailwind CSS with shadcn/ui, TanStack Query, React Router, React Hook Form and Zod |
 | API | ASP.NET Core on .NET LTS, clean architecture (Api, Application, Domain, Infrastructure) |
 | Data | PostgreSQL with EF Core |
 | Auth | ASP.NET Core Identity, JWT access tokens, rotating refresh tokens in an HttpOnly cookie |
@@ -82,6 +82,21 @@ dotnet run --project src/KineticShield.Api
 
 Both setups use port 5080, so stop the `api` container before running the API yourself.
 
+### Web app
+
+You need [Node.js 24](https://nodejs.org/en/download). The app does not call the API yet, so it runs on its own:
+
+```bash
+cd web
+npm ci
+npm run dev
+# http://localhost:5173
+```
+
+`npm run lint` checks the code with ESLint and Prettier, `npm run format` fixes the formatting, and `npm test` runs the Vitest tests.
+
+Components in `web/src/components/ui` follow [shadcn/ui](https://ui.shadcn.com): their source lives in this repo, so change them directly. Colours for light and dark mode are variables in `web/src/index.css`.
+
 ### Database changes
 
 EF Core migrations describe every schema change. In development the API applies them at startup; in any other environment it leaves the database alone. The first start on an empty database logs one `Failed executing DbCommand` error, because EF Core looks for its migration history table before creating it. That is expected. After changing an entity, add a migration (this needs the connection string from the step above):
@@ -121,6 +136,11 @@ src/
 tests/
   KineticShield.Api.Tests            in-memory HTTP tests with WebApplicationFactory
   KineticShield.Architecture.Tests   fail the build if a layer points the wrong way
+web/
+  src/routes.tsx           every page and its path
+  src/components/layout    the shared frame around the pages
+  src/components/ui        buttons, panels and other building blocks
+  src/pages                one file per page
 ```
 
 ## Changelog
@@ -130,6 +150,7 @@ tests/
 - **Day 1:** .NET 10 solution with clean architecture layers, `GET /health`, architecture tests and a build-and-test workflow.
 - **Day 2:** PostgreSQL and the API in Docker Compose, a database check in `/health`, and connection strings kept out of the repo.
 - **Day 3:** EF Core with a first migration that applies at startup in development, JSON logs with a request ID, and Problem Details for errors.
+- **Day 4:** React app shell in TypeScript with a responsive layout, navigation, light and dark mode, linting and Vitest tests.
 
 ## Licence
 
