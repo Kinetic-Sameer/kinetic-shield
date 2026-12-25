@@ -1,0 +1,77 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter';
+
+/*
+ * Colours from the approved screen designs, using shadcn/ui's variable names so
+ * its components pick them up. Dark mode follows the operating system setting.
+ */
+:root {
+  color-scheme: light dark;
+  --radius: 0.5rem;
+
+  --background: #f3f4f6;
+  --foreground: #111827;
+  --card: #ffffff;
+  --card-foreground: #111827;
+  --primary: #1d4ed8;
+  --primary-foreground: #ffffff;
+  --secondary: #ffffff;
+  --secondary-foreground: #374151;
+  --muted-foreground: #4b5563;
+  --accent: #dbeafe;
+  --accent-foreground: #1e3a8a;
+  --border: #e5e7eb;
+  --ring: #1d4ed8;
+  --brand: #1d4ed8;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #121418;
+    --foreground: #eceef2;
+    --card: #1c2027;
+    --card-foreground: #eceef2;
+    --primary: #3a66d9;
+    --secondary: #1c2027;
+    --secondary-foreground: #c4cad4;
+    --muted-foreground: #9aa3b0;
+    --accent: #24314f;
+    --accent-foreground: #c7d6ff;
+    --border: #2c313b;
+    --ring: #8fb0ff;
+    --brand: #8fb0ff;
+  }
+}
+
+/* Turns each variable into Tailwind classes, such as bg-card and text-muted-foreground. */
+@theme inline {
+  --font-sans: 'Inter Variable', system-ui, sans-serif;
+
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-border: var(--border);
+  --color-ring: var(--ring);
+  --color-brand: var(--brand);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+  }
+}
