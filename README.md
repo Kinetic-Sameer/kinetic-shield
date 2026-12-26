@@ -1,5 +1,8 @@
 # Kinetic Shield
 
+[![CI](https://github.com/Kinetic-Sameer/kinetic-shield/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Kinetic-Sameer/kinetic-shield/actions/workflows/ci.yml?query=branch%3Amain)
+[![Dependency scan](https://github.com/Kinetic-Sameer/kinetic-shield/actions/workflows/dependency-scan.yml/badge.svg?branch=main)](https://github.com/Kinetic-Sameer/kinetic-shield/actions/workflows/dependency-scan.yml?query=branch%3Amain)
+
 **Know your risks. Fix what matters.**
 
 Kinetic Shield is a web app for running repeatable security health checks for small independent shops: cafes, salons, bookshops and small retailers with 1 to 15 staff, a card terminal, an ISP router, a few laptops and shared Wi-Fi.
@@ -151,6 +154,7 @@ web/
 - **Day 2:** PostgreSQL and the API in Docker Compose, a database check in `/health`, and connection strings kept out of the repo.
 - **Day 3:** EF Core with a first migration that applies at startup in development, JSON logs with a request ID, and Problem Details for errors.
 - **Day 4:** React app shell in TypeScript with a responsive layout, navigation, light and dark mode, linting and Vitest tests.
+- **Day 5:** CI builds and tests the API and the web app, a dependency scan fails on high or critical vulnerabilities, and Dependabot proposes updates weekly.
 
 ## Licence
 
