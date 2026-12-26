@@ -1,0 +1,49 @@
+# Fails when a NuGet or npm package, direct or transitive, has a known high or critical
+# vulnerability. Lower severities are listed in the log but do not fail.
+# It also runs weekly, because new advisories appear even when the code does not change.
+name: Dependency scan
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 6 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  nuget:
+    runs-on: ubuntu-latest
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Restore
+        run: dotnet restore
+      - name: Check for vulnerable packages
+        # "dotnet list package" exits with 0 even when it finds something, so read its report.
+        run: |
+          dotnet list package --vulnerable --include-transitive
+          dotnet list package --vulnerable --include-transitive --format json > report.json
+          jq --exit-status '
+            [.projects[].frameworks[]? | (.topLevelPackages[]?, .transitivePackages[]?) | .vulnerabilities[]?.severity]
+            | all(. != "High" and . != "Critical")
+          ' report.json > /dev/null || { echo "::error::High or critical vulnerabilities found, see the list above."; exit 1; }
+
+  npm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: web/.nvmrc
+      - name: Check for vulnerable packages
+        # Reads package-lock.json, so there is nothing to install first.
+        run: npm audit --audit-level=high
+        working-directory: web

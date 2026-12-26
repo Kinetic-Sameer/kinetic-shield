@@ -1,0 +1,52 @@
+# Weekly update pull requests. Minor and patch updates for each ecosystem arrive together
+# in one pull request. Major updates come one at a time, because they can need code changes.
+version: 2
+
+updates:
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Europe/London
+    groups:
+      nuget-minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # These follow the .NET version. Move to the next major together with the SDK.
+      - dependency-name: Microsoft.*
+        update-types: [version-update:semver-major]
+      - dependency-name: Npgsql*
+        update-types: [version-update:semver-major]
+      - dependency-name: Serilog.AspNetCore
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Europe/London
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # typescript-eslint does not support newer versions yet.
+      - dependency-name: typescript
+        versions: ['>=6.1']
+      # Matches the Node.js version in web/.nvmrc.
+      - dependency-name: '@types/node'
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Europe/London
+    groups:
+      actions:
+        patterns: ['*']
