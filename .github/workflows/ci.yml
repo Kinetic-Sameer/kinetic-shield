@@ -46,6 +46,8 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - name: Install
         run: npm ci
+      - name: Check the API client matches openapi.yaml
+        run: npm run check:api
       - name: Lint
         run: npm run lint
       - name: Test
