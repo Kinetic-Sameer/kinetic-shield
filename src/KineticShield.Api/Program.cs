@@ -1,5 +1,6 @@
 using KineticShield.Api.Health;
 using KineticShield.Api.Logging;
+using KineticShield.Api.OpenApi;
 using KineticShield.Application;
 using KineticShield.Infrastructure;
 using KineticShield.Infrastructure.Persistence;
@@ -11,6 +12,7 @@ builder.Services
     .AddApplication()
     .AddInfrastructure(builder.Configuration)
     .AddKineticShieldHealthChecks()
+    .AddKineticShieldOpenApi()
     .AddProblemDetails();
 
 var app = builder.Build();
@@ -31,6 +33,7 @@ app.MapKineticShieldHealth();
 
 if (app.Environment.IsDevelopment())
 {
+    app.MapKineticShieldOpenApi();
     await app.Services.MigrateDatabaseAsync();
 }
 

@@ -35,7 +35,7 @@ Audits are configuration review only, with no active scanning of client systems.
 
 ## API
 
-The API contract is designed first, as an OpenAPI 3.1 spec in [`docs/api/openapi.yaml`](docs/api/openapi.yaml). See [docs/api](docs/api/README.md) to view it in Swagger UI.
+The API contract is designed first, as an OpenAPI 3.1 spec in [`docs/api/openapi.yaml`](docs/api/openapi.yaml). See [docs/api](docs/api/README.md) to view it in Swagger UI. In development, the running API lists its own endpoints in [Scalar](http://localhost:5080/scalar), and the web app's typed client is generated from the contract.
 
 ## Security of the app itself
 
@@ -87,7 +87,7 @@ Both setups use port 5080, so stop the `api` container before running the API yo
 
 ### Web app
 
-You need [Node.js 24](https://nodejs.org/en/download). The app does not call the API yet, so it runs on its own:
+You need [Node.js 24](https://nodejs.org/en/download). Start the API first, in either of the ways above. The dev server passes requests for `/api` on to it:
 
 ```bash
 cd web
@@ -140,6 +140,7 @@ tests/
   KineticShield.Api.Tests            in-memory HTTP tests with WebApplicationFactory
   KineticShield.Architecture.Tests   fail the build if a layer points the wrong way
 web/
+  src/api                  typed API client, generated from docs/api/openapi.yaml
   src/routes.tsx           every page and its path
   src/components/layout    the shared frame around the pages
   src/components/ui        buttons, panels and other building blocks
@@ -155,6 +156,7 @@ web/
 - **Day 3:** EF Core with a first migration that applies at startup in development, JSON logs with a request ID, and Problem Details for errors.
 - **Day 4:** React app shell in TypeScript with a responsive layout, navigation, light and dark mode, linting and Vitest tests.
 - **Day 5:** CI builds and tests the API and the web app, a dependency scan fails on high or critical vulnerabilities, and Dependabot proposes updates weekly.
+- **Day 6:** The API publishes its OpenAPI document with the Scalar UI in development, and the web app calls `/health` through a typed client generated from the contract.
 
 ## Licence
 

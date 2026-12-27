@@ -1,6 +1,7 @@
 import { MenuIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Outlet } from 'react-router';
+import { ApiStatus } from '@/components/layout/ApiStatus';
 import { Brand } from '@/components/layout/Brand';
 import { MainNav } from '@/components/layout/MainNav';
 import { Button } from '@/components/ui/button';
@@ -20,6 +21,9 @@ export function AppLayout() {
       <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col gap-6 border-r bg-card p-4 md:flex">
         <Brand />
         <MainNav />
+        <div className="mt-auto border-t pt-4">
+          <ApiStatus />
+        </div>
       </aside>
 
       <header className="sticky top-0 z-10 flex items-center justify-between border-b bg-card px-4 py-3 md:hidden">
@@ -54,6 +58,9 @@ function MobileMenu() {
             setOpen(false);
           }}
         />
+        <div className="mt-auto border-t pt-4">
+          <ApiStatus />
+        </div>
       </SheetContent>
     </Sheet>
   );

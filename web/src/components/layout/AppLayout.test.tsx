@@ -1,13 +1,7 @@
-import { render, screen, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { createMemoryRouter } from 'react-router';
-import { RouterProvider } from 'react-router/dom';
 import { describe, expect, it } from 'vitest';
-import { routes } from '@/routes';
-
-function renderApp(path: string) {
-  render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />);
-}
+import { renderApp } from '@/test/renderApp';
 
 describe('AppLayout', () => {
   it('renders the nav around the page and marks the current link', async () => {

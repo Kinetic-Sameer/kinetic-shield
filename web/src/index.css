@@ -23,6 +23,8 @@
   --border: #e5e7eb;
   --ring: #1d4ed8;
   --brand: #1d4ed8;
+  --success: #067647;
+  --danger: #b42318;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -40,6 +42,8 @@
     --border: #2c313b;
     --ring: #8fb0ff;
     --brand: #8fb0ff;
+    --success: #5cc28f;
+    --danger: #e5766c;
   }
 }
 
@@ -64,6 +68,8 @@
   --color-border: var(--border);
   --color-ring: var(--ring);
   --color-brand: var(--brand);
+  --color-success: var(--success);
+  --color-danger: var(--danger);
 }
 
 @layer base {
