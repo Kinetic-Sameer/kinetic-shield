@@ -1,5 +1,5 @@
-using System.Text.Json;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace KineticShield.Api.Health;
@@ -27,27 +27,41 @@ public static class HealthEndpoints
 
     public static IEndpointRouteBuilder MapKineticShieldHealth(this IEndpointRouteBuilder app)
     {
-        var options = new HealthCheckOptions
-        {
-            // Defaults already match the contract: Healthy and Degraded give 200, Unhealthy gives 503.
-            ResponseWriter = WriteHealthResponse,
-        };
+        // A normal endpoint, because MapHealthChecks endpoints do not appear in the OpenAPI document.
+        app.MapGet(ApiPath, GetHealth)
+            .WithName("getHealth")
+            .WithTags("Health")
+            .WithSummary("Liveness and database check")
+            .Produces<HealthResponse>()
+            .Produces<HealthResponse>(StatusCodes.Status503ServiceUnavailable)
+            .AllowAnonymous();
 
-        app.MapHealthChecks(ApiPath, options).AllowAnonymous();
-        app.MapHealthChecks(ProbePath, options).AllowAnonymous();
+        app.MapHealthChecks(ProbePath, new HealthCheckOptions
+            {
+                ResponseWriter = (context, report) => ToResult(context, report).ExecuteAsync(context),
+            })
+            .AllowAnonymous();
         return app;
     }
 
-    private static Task WriteHealthResponse(HttpContext context, HealthReport report)
-    {
-        var body = new HealthResponse(
-            report.Status.ToString(),
-            report.Entries.ToDictionary(entry => entry.Key, entry => entry.Value.Status.ToString()));
+    private static async Task<JsonHttpResult<HealthResponse>> GetHealth(
+        HttpContext context,
+        HealthCheckService healthChecks,
+        CancellationToken cancellationToken) =>
+        ToResult(context, await healthChecks.CheckHealthAsync(cancellationToken));
 
-        context.Response.ContentType = "application/json; charset=utf-8";
+    private static JsonHttpResult<HealthResponse> ToResult(HttpContext context, HealthReport report)
+    {
         // No caching: a stale "Healthy" from a proxy would hide an outage.
         context.Response.Headers.CacheControl = "no-store";
-        return JsonSerializer.SerializeAsync(context.Response.Body, body, JsonSerializerOptions.Web, context.RequestAborted);
+
+        return TypedResults.Json(
+            new HealthResponse(
+                report.Status.ToString(),
+                report.Entries.ToDictionary(entry => entry.Key, entry => entry.Value.Status.ToString())),
+            statusCode: report.Status == HealthStatus.Unhealthy
+                ? StatusCodes.Status503ServiceUnavailable
+                : StatusCodes.Status200OK);
     }
 }
 
