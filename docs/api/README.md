@@ -20,7 +20,18 @@ Pick one:
   docker run --rm -p 8080:8080 -e SWAGGER_JSON=/spec/openapi.yaml -v "$PWD/docs/api:/spec" swaggerapi/swagger-ui
   ```
 
-Once the API exists (sprint 1), it serves the same document at `/openapi/v1.json` with Swagger UI in development only.
+## What the API publishes
+
+In development, the running API serves a document built from its actual endpoints at <http://localhost:5080/openapi/v1.json>, and [Scalar](https://scalar.com) shows it at <http://localhost:5080/scalar>. It only lists what is built so far. A test fails if an endpoint's path, operation id or status codes are not in `openapi.yaml`.
+
+## Change it
+
+The web app's types are generated from this file. After changing it, regenerate them and commit both files. CI fails if they do not match.
+
+```bash
+cd web
+npm run generate:api
+```
 
 ## Lint it
 
