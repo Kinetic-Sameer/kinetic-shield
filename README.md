@@ -59,10 +59,11 @@ After the MVP: AI fix recommendations and a chat assistant grounded in the shop'
 
 ### Everything in Docker
 
-You need [Docker](https://docs.docker.com/get-started/get-docker/) with Compose. No password is stored in the repo, so generate them into `.env`, which Git ignores:
+You need [Docker](https://docs.docker.com/get-started/get-docker/) with Compose. No secret is stored in the repo, so generate them into `.env`, which Git ignores:
 
 ```bash
 echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" > .env
+echo "JWT_SIGNING_KEY=$(openssl rand -base64 32)" >> .env
 echo "SEED_AUDITOR_PASSWORD=$(openssl rand -hex 16)" >> .env
 docker compose up --build
 curl http://localhost:5080/health
@@ -73,7 +74,7 @@ curl http://localhost:5080/health
 
 ### API from your editor, database in Docker
 
-You also need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). Create `.env` as above, then copy the passwords into [user secrets](https://learn.microsoft.com/aspnet/core/security/app-secrets), which live in your user profile and not in the repo:
+You also need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). Create `.env` as above, then copy the values into [user secrets](https://learn.microsoft.com/aspnet/core/security/app-secrets), which live in your user profile and not in the repo:
 
 ```bash
 docker compose up -d db
@@ -81,6 +82,7 @@ source .env
 dotnet user-secrets set "ConnectionStrings:Database" \
   "Host=localhost;Database=kinetic_shield;Username=kinetic_shield;Password=$POSTGRES_PASSWORD" \
   --project src/KineticShield.Api
+dotnet user-secrets set "Jwt:SigningKey" "$JWT_SIGNING_KEY" --project src/KineticShield.Api
 dotnet user-secrets set "SeedAuditor:Password" "$SEED_AUDITOR_PASSWORD" --project src/KineticShield.Api
 dotnet run --project src/KineticShield.Api
 ```
@@ -92,6 +94,18 @@ Both setups use port 5080, so stop the `api` container before running the API yo
 In development, the API adds one auditor at startup: `auditor@example.com`, with the password from `SEED_AUDITOR_PASSWORD` or `SeedAuditor:Password`. Without a password it adds no account. It never changes an account that already exists, so a new password only takes effect on a new database.
 
 Passwords need at least 15 characters and have no other rules, following [NIST SP 800-63B-4](https://pages.nist.gov/800-63-4/sp800-63b.html) for sign-in with a password alone.
+
+### Signing in
+
+`POST /api/v1/auth/login` swaps an email and password for a JWT access token that lasts 15 minutes:
+
+```bash
+source .env
+curl http://localhost:5080/api/v1/auth/login --json \
+  "{\"email\":\"auditor@example.com\",\"password\":\"$SEED_AUDITOR_PASSWORD\"}"
+```
+
+The API will not start without a signing key of at least 32 bytes. Changing the key makes every token issued before it invalid.
 
 ### Web app
 
@@ -110,7 +124,7 @@ Components in `web/src/components/ui` follow [shadcn/ui](https://ui.shadcn.com):
 
 ### Database changes
 
-EF Core migrations describe every schema change. In development the API applies them at startup; in any other environment it leaves the database alone. The first start on an empty database logs one `Failed executing DbCommand` error, because EF Core looks for its migration history table before creating it. That is expected. After changing an entity, add a migration (this needs the connection string from the step above):
+EF Core migrations describe every schema change. In development the API applies them at startup; in any other environment it leaves the database alone. The first start on an empty database logs one `Failed executing DbCommand` error, because EF Core looks for its migration history table before creating it. That is expected. After changing an entity, add a migration (this needs the user secrets from the step above):
 
 ```bash
 dotnet tool restore
@@ -166,6 +180,7 @@ web/
 - **Day 5:** CI builds and tests the API and the web app, a dependency scan fails on high or critical vulnerabilities, and Dependabot proposes updates weekly.
 - **Day 6:** The API publishes its OpenAPI document with the Scalar UI in development, and the web app calls `/health` through a typed client generated from the contract.
 - **Day 7:** Users and the Admin, Auditor and Owner roles with ASP.NET Core Identity, a length-based password policy, and a development auditor whose password comes from user secrets.
+- **Day 8:** `POST /auth/login` returns a signed JWT access token that lasts 15 minutes, and answers an unknown email and a wrong password in the same way.
 
 ## Licence
 
