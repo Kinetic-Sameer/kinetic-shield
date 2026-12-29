@@ -46,6 +46,7 @@ public sealed class OpenApiTests(PostgresApiFactory factory) : IClassFixture<Pos
     {
         await using var production = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder
             .UseEnvironment("Production")
+            .UseTestSigningKey()
             .UseSetting("ConnectionStrings:Database", "Host=127.0.0.1;Port=1"));
         using var client = production.CreateClient();
 
