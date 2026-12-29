@@ -1,3 +1,5 @@
+using KineticShield.Api.Auth;
+using KineticShield.Api.Errors;
 using KineticShield.Api.Health;
 using KineticShield.Api.Logging;
 using KineticShield.Api.OpenApi;
@@ -14,7 +16,8 @@ builder.Services
     .AddInfrastructure(builder.Configuration)
     .AddKineticShieldHealthChecks()
     .AddKineticShieldOpenApi()
-    .AddProblemDetails();
+    .AddValidation()
+    .AddKineticShieldProblemDetails();
 
 var app = builder.Build();
 
@@ -31,6 +34,7 @@ if (!app.Environment.IsDevelopment())
 app.UseStatusCodePages();
 
 app.MapKineticShieldHealth();
+app.MapKineticShieldAuth();
 
 if (app.Environment.IsDevelopment())
 {
