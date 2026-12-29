@@ -3,6 +3,7 @@ using KineticShield.Api.Logging;
 using KineticShield.Api.OpenApi;
 using KineticShield.Application;
 using KineticShield.Infrastructure;
+using KineticShield.Infrastructure.Identity;
 using KineticShield.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -35,6 +36,7 @@ if (app.Environment.IsDevelopment())
 {
     app.MapKineticShieldOpenApi();
     await app.Services.MigrateDatabaseAsync();
+    await app.Services.SeedDevelopmentAuditorAsync();
 }
 
 await app.RunAsync();

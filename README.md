@@ -59,10 +59,11 @@ After the MVP: AI fix recommendations and a chat assistant grounded in the shop'
 
 ### Everything in Docker
 
-You need [Docker](https://docs.docker.com/get-started/get-docker/) with Compose. No password is stored in the repo, so generate one into `.env`, which Git ignores:
+You need [Docker](https://docs.docker.com/get-started/get-docker/) with Compose. No password is stored in the repo, so generate them into `.env`, which Git ignores:
 
 ```bash
 echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" > .env
+echo "SEED_AUDITOR_PASSWORD=$(openssl rand -hex 16)" >> .env
 docker compose up --build
 curl http://localhost:5080/health
 # {"status":"Healthy","checks":{"database":"Healthy","self":"Healthy"}}
@@ -72,7 +73,7 @@ curl http://localhost:5080/health
 
 ### API from your editor, database in Docker
 
-You also need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). Create `.env` as above, then copy the password into [user secrets](https://learn.microsoft.com/aspnet/core/security/app-secrets), which live in your user profile and not in the repo:
+You also need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). Create `.env` as above, then copy the passwords into [user secrets](https://learn.microsoft.com/aspnet/core/security/app-secrets), which live in your user profile and not in the repo:
 
 ```bash
 docker compose up -d db
@@ -80,10 +81,17 @@ source .env
 dotnet user-secrets set "ConnectionStrings:Database" \
   "Host=localhost;Database=kinetic_shield;Username=kinetic_shield;Password=$POSTGRES_PASSWORD" \
   --project src/KineticShield.Api
+dotnet user-secrets set "SeedAuditor:Password" "$SEED_AUDITOR_PASSWORD" --project src/KineticShield.Api
 dotnet run --project src/KineticShield.Api
 ```
 
 Both setups use port 5080, so stop the `api` container before running the API yourself.
+
+### The development account
+
+In development, the API adds one auditor at startup: `auditor@example.com`, with the password from `SEED_AUDITOR_PASSWORD` or `SeedAuditor:Password`. Without a password it adds no account. It never changes an account that already exists, so a new password only takes effect on a new database.
+
+Passwords need at least 15 characters and have no other rules, following [NIST SP 800-63B-4](https://pages.nist.gov/800-63-4/sp800-63b.html) for sign-in with a password alone.
 
 ### Web app
 
@@ -157,6 +165,7 @@ web/
 - **Day 4:** React app shell in TypeScript with a responsive layout, navigation, light and dark mode, linting and Vitest tests.
 - **Day 5:** CI builds and tests the API and the web app, a dependency scan fails on high or critical vulnerabilities, and Dependabot proposes updates weekly.
 - **Day 6:** The API publishes its OpenAPI document with the Scalar UI in development, and the web app calls `/health` through a typed client generated from the contract.
+- **Day 7:** Users and the Admin, Auditor and Owner roles with ASP.NET Core Identity, a length-based password policy, and a development auditor whose password comes from user secrets.
 
 ## Licence
 

@@ -1,4 +1,5 @@
 using KineticShield.Infrastructure.Health;
+using KineticShield.Infrastructure.Identity;
 using KineticShield.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -32,6 +33,8 @@ public static class DependencyInjection
         services.AddNpgsqlDataSource(connectionString);
         services.AddDbContext<AppDbContext>((provider, options) =>
             options.UseNpgsql(provider.GetRequiredService<NpgsqlDataSource>()));
+
+        services.AddKineticShieldIdentity();
 
         services.AddHealthChecks()
             .AddCheck<DatabaseHealthCheck>("database", tags: ["ready"], timeout: TimeSpan.FromSeconds(3));
