@@ -34,7 +34,7 @@ public static class DependencyInjection
         services.AddDbContext<AppDbContext>((provider, options) =>
             options.UseNpgsql(provider.GetRequiredService<NpgsqlDataSource>()));
 
-        services.AddKineticShieldIdentity();
+        services.AddKineticShieldIdentity(configuration);
 
         services.AddHealthChecks()
             .AddCheck<DatabaseHealthCheck>("database", tags: ["ready"], timeout: TimeSpan.FromSeconds(3));

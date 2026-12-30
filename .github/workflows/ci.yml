@@ -61,8 +61,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Generate a throwaway password
-        run: echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" > .env
+      - name: Generate a throwaway password and signing key
+        run: |
+          echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" > .env
+          echo "JWT_SIGNING_KEY=$(openssl rand -base64 32)" >> .env
       - name: Start PostgreSQL and the API
         run: docker compose up --build --detach --wait
       - name: Check /health

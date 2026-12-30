@@ -69,6 +69,7 @@ public sealed class ProblemDetailsTests
     private static WebApplicationFactory<Program> CreateFactory(string environment, RecordingSink? logs = null) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder
             .UseEnvironment(environment)
+            .UseTestSigningKey()
             .UseSetting("ConnectionStrings:Database", "Host=127.0.0.1;Port=1")
             .ConfigureServices(services =>
             {

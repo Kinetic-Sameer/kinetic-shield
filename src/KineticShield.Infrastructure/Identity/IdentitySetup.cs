@@ -1,5 +1,7 @@
+using KineticShield.Application.Auth;
 using KineticShield.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace KineticShield.Infrastructure.Identity;
@@ -11,7 +13,9 @@ internal static class IdentitySetup
     /// </summary>
     private const int MinimumPasswordLength = 15;
 
-    public static IServiceCollection AddKineticShieldIdentity(this IServiceCollection services)
+    public static IServiceCollection AddKineticShieldIdentity(
+        this IServiceCollection services,
+        IConfiguration configuration)
     {
         services.AddIdentityCore<AppUser>(options =>
             {
@@ -26,6 +30,13 @@ internal static class IdentitySetup
             })
             .AddRoles<IdentityRole<Guid>>()
             .AddEntityFrameworkStores<AppDbContext>();
+
+        services.AddSingleton<UnknownUserPassword>();
+        services.AddScoped<ICredentialVerifier, CredentialVerifier>();
+
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton(JwtSettings.Read(configuration));
+        services.AddSingleton<IAccessTokenIssuer, JwtAccessTokenIssuer>();
 
         return services;
     }

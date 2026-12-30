@@ -44,5 +44,6 @@ public sealed class DatabaseFailureTests
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder
             // In development, startup applies migrations, so it would fail before /health could answer.
             .UseEnvironment("Production")
+            .UseTestSigningKey()
             .UseSetting("ConnectionStrings:Database", connectionString));
 }
