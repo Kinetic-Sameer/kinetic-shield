@@ -16,11 +16,6 @@ internal sealed class CredentialVerifier(UserManager<AppUser> users, UnknownUser
             return null;
         }
 
-        if (!await users.CheckPasswordAsync(user, password))
-        {
-            return null;
-        }
-
-        return new SignedInUser(user.Id, user.Email!, user.DisplayName, [.. await users.GetRolesAsync(user)], user.CreatedAt);
+        return await users.CheckPasswordAsync(user, password) ? await users.ToSignedInUserAsync(user) : null;
     }
 }
