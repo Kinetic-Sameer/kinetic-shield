@@ -4,11 +4,8 @@ using System.Text;
 using System.Text.Json;
 using KineticShield.Api.Auth;
 using KineticShield.Domain.Users;
-using KineticShield.Infrastructure.Identity;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 
@@ -17,12 +14,12 @@ namespace KineticShield.Api.Tests.Auth;
 /// <summary>POST /auth/login against a real PostgreSQL database.</summary>
 public sealed class LoginTests(PostgresApiFactory factory) : IClassFixture<PostgresApiFactory>
 {
-    private const string Password = "correct horse battery";
+    private const string Password = TestUsers.Password;
 
     [Fact]
     public async Task Valid_credentials_return_a_signed_token_that_lasts_at_most_15_minutes()
     {
-        var user = await AddAuditorAsync();
+        var user = await factory.AddAuditorAsync();
         using var client = factory.CreateClient();
 
         using var response = await LoginAsync(client, user.Email!, Password);
@@ -48,7 +45,7 @@ public sealed class LoginTests(PostgresApiFactory factory) : IClassFixture<Postg
     [Fact]
     public async Task The_token_does_not_validate_with_another_key()
     {
-        var user = await AddAuditorAsync();
+        var user = await factory.AddAuditorAsync();
         using var client = factory.CreateClient();
         using var response = await LoginAsync(client, user.Email!, Password);
         var body = await response.Content.ReadFromJsonAsync<TokenResponse>();
@@ -61,7 +58,7 @@ public sealed class LoginTests(PostgresApiFactory factory) : IClassFixture<Postg
     [Fact]
     public async Task The_token_holds_no_name_or_email()
     {
-        var user = await AddAuditorAsync();
+        var user = await factory.AddAuditorAsync();
         using var client = factory.CreateClient();
         using var response = await LoginAsync(client, user.Email!, Password);
         var body = await response.Content.ReadFromJsonAsync<TokenResponse>();
@@ -74,7 +71,7 @@ public sealed class LoginTests(PostgresApiFactory factory) : IClassFixture<Postg
     [Fact]
     public async Task Unknown_user_and_wrong_password_get_the_same_401()
     {
-        var user = await AddAuditorAsync();
+        var user = await factory.AddAuditorAsync();
         using var client = factory.CreateClient();
 
         using var wrongPassword = await LoginAsync(client, user.Email!, "not the right password");
@@ -143,16 +140,5 @@ public sealed class LoginTests(PostgresApiFactory factory) : IClassFixture<Postg
         var problem = await response.Content.ReadFromJsonAsync<Dictionary<string, JsonElement>>();
         Assert.True(problem!.Remove("traceId"));
         return JsonSerializer.Serialize(problem);
-    }
-
-    private async Task<AppUser> AddAuditorAsync()
-    {
-        await using var scope = factory.Services.CreateAsyncScope();
-        var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
-        var email = $"{Guid.NewGuid()}@example.com";
-        var user = new AppUser { UserName = email, Email = email, DisplayName = "Test Auditor" };
-        Assert.True((await users.CreateAsync(user, Password)).Succeeded);
-        Assert.True((await users.AddToRoleAsync(user, Roles.Auditor)).Succeeded);
-        return user;
     }
 }
