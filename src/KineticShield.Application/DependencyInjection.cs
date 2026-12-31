@@ -9,5 +9,7 @@ public static class DependencyInjection
     /// Registers the use cases.
     /// </summary>
     public static IServiceCollection AddApplication(this IServiceCollection services) =>
-        services.AddScoped<SignIn>();
+        services
+            .AddScoped<SignIn>()
+            .AddScoped<RefreshSignIn>();
 }

@@ -33,6 +33,8 @@ internal static class IdentitySetup
 
         services.AddSingleton<UnknownUserPassword>();
         services.AddScoped<ICredentialVerifier, CredentialVerifier>();
+        services.AddScoped<IUserReader, UserReader>();
+        services.AddScoped<IRefreshTokens, RefreshTokens>();
 
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton(JwtSettings.Read(configuration));

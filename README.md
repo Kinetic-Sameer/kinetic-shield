@@ -97,13 +97,17 @@ Passwords need at least 15 characters and have no other rules, following [NIST S
 
 ### Signing in
 
-`POST /api/v1/auth/login` swaps an email and password for a JWT access token that lasts 15 minutes:
+`POST /api/v1/auth/login` swaps an email and password for a JWT access token that lasts 15 minutes, and sets a refresh token in the `ks_refresh` cookie:
 
 ```bash
 source .env
 curl http://localhost:5080/api/v1/auth/login --json \
   "{\"email\":\"auditor@example.com\",\"password\":\"$SEED_AUDITOR_PASSWORD\"}"
 ```
+
+`POST /api/v1/auth/refresh` swaps that cookie for a new access token and a new cookie, and `POST /api/v1/auth/logout` ends the session. A refresh token works once. If an old one is used again, it may have been stolen, so the whole session ends and the user signs in again. That also happens 14 days after signing in, however often the session was refreshed.
+
+The cookie is `Secure`. Chrome and Firefox accept that on `http://localhost`, but Safari [does not yet](https://bugs.webkit.org/show_bug.cgi?id=232088), so use another browser for local development.
 
 The API will not start without a signing key of at least 32 bytes. Changing the key makes every token issued before it invalid.
 
@@ -181,6 +185,7 @@ web/
 - **Day 6:** The API publishes its OpenAPI document with the Scalar UI in development, and the web app calls `/health` through a typed client generated from the contract.
 - **Day 7:** Users and the Admin, Auditor and Owner roles with ASP.NET Core Identity, a length-based password policy, and a development auditor whose password comes from user secrets.
 - **Day 8:** `POST /auth/login` returns a signed JWT access token that lasts 15 minutes, and answers an unknown email and a wrong password in the same way.
+- **Day 9:** Refresh tokens that work once, stored as hashes and sent in an HttpOnly cookie, with `POST /auth/refresh`, `POST /auth/logout`, and the whole session revoked when an old token is reused.
 
 ## Licence
 
