@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Configuration;
+using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 
 namespace KineticShield.Infrastructure.Identity;
@@ -6,6 +7,8 @@ namespace KineticShield.Infrastructure.Identity;
 /// <summary>Who issues the access tokens, who they are for, and the key that signs them.</summary>
 internal sealed record JwtSettings(string Issuer, string Audience, SymmetricSecurityKey SigningKey)
 {
+    public const string RolesClaim = "roles";
+
     /// <summary>HMAC-SHA256 needs a key at least as long as its output, which is 32 bytes (RFC 7518, section 3.2).</summary>
     private const int MinimumKeyBytes = 32;
 
@@ -17,6 +20,20 @@ internal sealed record JwtSettings(string Issuer, string Audience, SymmetricSecu
         var section = configuration.GetSection("Jwt");
         return new JwtSettings(Required(section, "Issuer"), Required(section, "Audience"), ReadKey(section["SigningKey"]));
     }
+
+    /// <summary>What a token must have to be accepted. The API's authentication uses this.</summary>
+    public TokenValidationParameters ToValidationParameters() => new()
+    {
+        ValidIssuer = Issuer,
+        ValidAudience = Audience,
+        IssuerSigningKey = SigningKey,
+        // Accept only what we issue, so a token cannot choose a weaker algorithm for itself.
+        ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
+        // The default adds 5 minutes to every token. This only allows for clocks that differ slightly.
+        ClockSkew = TimeSpan.FromSeconds(10),
+        NameClaimType = JwtRegisteredClaimNames.Sub,
+        RoleClaimType = RolesClaim,
+    };
 
     private static string Required(IConfigurationSection section, string name) =>
         section[name] is { Length: > 0 } value

@@ -3,6 +3,7 @@ using KineticShield.Api.Errors;
 using KineticShield.Api.Health;
 using KineticShield.Api.Logging;
 using KineticShield.Api.OpenApi;
+using KineticShield.Api.Security;
 using KineticShield.Application;
 using KineticShield.Infrastructure;
 using KineticShield.Infrastructure.Identity;
@@ -16,12 +17,16 @@ builder.Services
     .AddInfrastructure(builder.Configuration)
     .AddKineticShieldHealthChecks()
     .AddKineticShieldOpenApi()
+    .AddKineticShieldAuthorization()
+    .AddLoginRateLimit()
+    .AddKineticShieldCors(builder.Configuration)
     .AddValidation()
     .AddKineticShieldProblemDetails();
 
 var app = builder.Build();
 
 app.UseKineticShieldRequestLogging();
+app.UseSecurityHeaders();
 
 if (!app.Environment.IsDevelopment())
 {
@@ -32,6 +37,13 @@ if (!app.Environment.IsDevelopment())
 
 // Gives empty error responses, such as a 404 for an unknown path, a Problem Details body too.
 app.UseStatusCodePages();
+
+// The order matters: CORS answers a browser's preflight request, which has no token, and the
+// rate limit stops a flood before any work is done for it.
+app.UseCors();
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.MapKineticShieldHealth();
 app.MapKineticShieldAuth();

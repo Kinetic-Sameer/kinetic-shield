@@ -30,7 +30,7 @@ internal sealed class JwtAccessTokenIssuer(JwtSettings settings, TimeProvider cl
             {
                 [JwtRegisteredClaimNames.Sub] = user.Id.ToString(),
                 [JwtRegisteredClaimNames.Jti] = Guid.NewGuid().ToString(),
-                ["roles"] = user.Roles,
+                [JwtSettings.RolesClaim] = user.Roles,
             },
         });
 

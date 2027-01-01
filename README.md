@@ -111,6 +111,14 @@ The cookie is `Secure`. Chrome and Firefox accept that on `http://localhost`, bu
 
 The API will not start without a signing key of at least 32 bytes. Changing the key makes every token issued before it invalid.
 
+After 5 login attempts in a minute, an IP address gets a 429 until the minute is over. Successful logins count too.
+
+### Access and browser security
+
+Every endpoint needs a signed-in user unless it says `AllowAnonymous()`. To limit one to a role, add `RequireAuthorization(Roles.Auditor)`. Roles do not include each other, so an Admin who runs audits needs the Auditor role too.
+
+Browsers on other origins cannot call the API. The web app does not need to, because it is served from the same origin. To allow an origin, set `Cors__AllowedOrigins__0=https://app.example.com`. Wildcards are refused.
+
 ### Web app
 
 You need [Node.js 24](https://nodejs.org/en/download). Start the API first, in either of the ways above. The dev server passes requests for `/api` on to it:
@@ -186,6 +194,7 @@ web/
 - **Day 7:** Users and the Admin, Auditor and Owner roles with ASP.NET Core Identity, a length-based password policy, and a development auditor whose password comes from user secrets.
 - **Day 8:** `POST /auth/login` returns a signed JWT access token that lasts 15 minutes, and answers an unknown email and a wrong password in the same way.
 - **Day 9:** Refresh tokens that work once, stored as hashes and sent in an HttpOnly cookie, with `POST /auth/refresh`, `POST /auth/logout`, and the whole session revoked when an old token is reused.
+- **Day 10:** A policy for each role, endpoints closed to anonymous callers by default, 5 login attempts a minute per IP address, security headers, and CORS that allows no other origin unless it is listed.
 
 ## Licence
 
