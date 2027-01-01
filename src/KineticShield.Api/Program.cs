@@ -3,6 +3,7 @@ using KineticShield.Api.Errors;
 using KineticShield.Api.Health;
 using KineticShield.Api.Logging;
 using KineticShield.Api.OpenApi;
+using KineticShield.Api.Security;
 using KineticShield.Application;
 using KineticShield.Infrastructure;
 using KineticShield.Infrastructure.Identity;
@@ -16,6 +17,7 @@ builder.Services
     .AddInfrastructure(builder.Configuration)
     .AddKineticShieldHealthChecks()
     .AddKineticShieldOpenApi()
+    .AddKineticShieldAuthorization()
     .AddValidation()
     .AddKineticShieldProblemDetails();
 
@@ -32,6 +34,9 @@ if (!app.Environment.IsDevelopment())
 
 // Gives empty error responses, such as a 404 for an unknown path, a Problem Details body too.
 app.UseStatusCodePages();
+
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.MapKineticShieldHealth();
 app.MapKineticShieldAuth();

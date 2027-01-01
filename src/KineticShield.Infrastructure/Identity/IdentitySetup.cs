@@ -37,7 +37,9 @@ internal static class IdentitySetup
         services.AddScoped<IRefreshTokens, RefreshTokens>();
 
         services.AddSingleton(TimeProvider.System);
-        services.AddSingleton(JwtSettings.Read(configuration));
+        var jwt = JwtSettings.Read(configuration);
+        services.AddSingleton(jwt);
+        services.AddSingleton(jwt.ToValidationParameters());
         services.AddSingleton<IAccessTokenIssuer, JwtAccessTokenIssuer>();
 
         return services;
