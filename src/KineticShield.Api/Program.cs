@@ -18,6 +18,7 @@ builder.Services
     .AddKineticShieldHealthChecks()
     .AddKineticShieldOpenApi()
     .AddKineticShieldAuthorization()
+    .AddLoginRateLimit()
     .AddValidation()
     .AddKineticShieldProblemDetails();
 
@@ -35,6 +36,7 @@ if (!app.Environment.IsDevelopment())
 // Gives empty error responses, such as a 404 for an unknown path, a Problem Details body too.
 app.UseStatusCodePages();
 
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 

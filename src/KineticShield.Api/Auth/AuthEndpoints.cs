@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using KineticShield.Api.Security;
 using KineticShield.Application.Auth;
 using Microsoft.AspNetCore.Http.HttpResults;
 
@@ -23,6 +24,8 @@ public static class AuthEndpoints
             .WithSummary("Sign in with email and password")
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .RequireRateLimiting(LoginRateLimit.Policy)
             .AllowAnonymous();
 
         // Anonymous, because the refresh cookie proves who is calling and the access token may have expired.

@@ -23,5 +23,6 @@ public sealed class PostgresApiFactory : WebApplicationFactory<Program>, IAsyncL
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
         builder
             .UseTestSigningKey()
+            .UseTestClientAddresses()
             .UseSetting("ConnectionStrings:Database", _database.GetConnectionString());
 }

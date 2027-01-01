@@ -11,6 +11,10 @@ public static class ProblemDetailsSetup
     public static IServiceCollection AddKineticShieldProblemDetails(this IServiceCollection services) =>
         services.AddProblemDetails(options => options.CustomizeProblemDetails = context =>
         {
+            // ASP.NET Core has no type for some statuses, such as 429, but the contract requires one.
+            // RFC 9457 defines this value as "no more meaning than the status code".
+            context.ProblemDetails.Type ??= "about:blank";
+
             if (context.ProblemDetails is HttpValidationProblemDetails validation)
             {
                 validation.Errors = validation.Errors.ToDictionary(error => ToCamelCase(error.Key), error => error.Value);
