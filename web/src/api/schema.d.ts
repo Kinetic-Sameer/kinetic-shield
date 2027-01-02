@@ -808,7 +808,7 @@ export interface components {
              * @example 900
              */
             expiresIn: number;
-            user?: components["schemas"]["User"];
+            user: components["schemas"]["User"];
         };
         User: {
             /** Format: uuid */
