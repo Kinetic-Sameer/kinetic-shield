@@ -4,6 +4,7 @@ import { Outlet } from 'react-router';
 import { ApiStatus } from '@/components/layout/ApiStatus';
 import { Brand } from '@/components/layout/Brand';
 import { MainNav } from '@/components/layout/MainNav';
+import { UserMenu } from '@/components/layout/UserMenu';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 
@@ -21,8 +22,9 @@ export function AppLayout() {
       <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col gap-6 border-r bg-card p-4 md:flex">
         <Brand />
         <MainNav />
-        <div className="mt-auto border-t pt-4">
+        <div className="mt-auto flex flex-col gap-4 border-t pt-4">
           <ApiStatus />
+          <UserMenu />
         </div>
       </aside>
 
@@ -58,8 +60,9 @@ function MobileMenu() {
             setOpen(false);
           }}
         />
-        <div className="mt-auto border-t pt-4">
+        <div className="mt-auto flex flex-col gap-4 border-t pt-4">
           <ApiStatus />
+          <UserMenu />
         </div>
       </SheetContent>
     </Sheet>
