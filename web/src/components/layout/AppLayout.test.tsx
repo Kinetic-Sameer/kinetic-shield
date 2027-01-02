@@ -21,7 +21,7 @@ describe('AppLayout', () => {
   it('keeps the nav when moving to another page', async () => {
     renderApp('/clients');
 
-    await userEvent.click(screen.getByRole('link', { name: 'Templates' }));
+    await userEvent.click(await screen.findByRole('link', { name: 'Templates' }));
 
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Checklist templates' }),
@@ -33,7 +33,7 @@ describe('AppLayout', () => {
   it('closes the mobile menu after choosing a page', async () => {
     renderApp('/clients');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Open menu' }));
     const menu = await screen.findByRole('dialog', { name: 'Kinetic Shield' });
     await userEvent.click(within(menu).getByRole('link', { name: 'Templates' }));
 

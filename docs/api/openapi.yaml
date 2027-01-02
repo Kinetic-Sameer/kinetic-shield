@@ -1425,7 +1425,7 @@ components:
         displayName: { type: string, maxLength: 100 }
     TokenResponse:
       type: object
-      required: [accessToken, expiresIn, tokenType]
+      required: [accessToken, expiresIn, tokenType, user]
       properties:
         accessToken: { type: string }
         tokenType: { type: string, const: Bearer }

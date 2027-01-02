@@ -130,6 +130,8 @@ npm run dev
 # http://localhost:5173
 ```
 
+Sign in with the [development account](#the-development-account). The access token is only kept in memory, so after a reload the app uses the refresh cookie to get a new one. It also does that a minute before the token expires, and when the API answers 401.
+
 `npm run lint` checks the code with ESLint and Prettier, `npm run format` fixes the formatting, and `npm test` runs the Vitest tests.
 
 Components in `web/src/components/ui` follow [shadcn/ui](https://ui.shadcn.com): their source lives in this repo, so change them directly. Colours for light and dark mode are variables in `web/src/index.css`.
@@ -175,6 +177,7 @@ tests/
   KineticShield.Architecture.Tests   fail the build if a layer points the wrong way
 web/
   src/api                  typed API client, generated from docs/api/openapi.yaml
+  src/auth                 the session, login redirects and silent refresh
   src/routes.tsx           every page and its path
   src/components/layout    the shared frame around the pages
   src/components/ui        buttons, panels and other building blocks
@@ -195,6 +198,7 @@ web/
 - **Day 8:** `POST /auth/login` returns a signed JWT access token that lasts 15 minutes, and answers an unknown email and a wrong password in the same way.
 - **Day 9:** Refresh tokens that work once, stored as hashes and sent in an HttpOnly cookie, with `POST /auth/refresh`, `POST /auth/logout`, and the whole session revoked when an old token is reused.
 - **Day 10:** A policy for each role, endpoints closed to anonymous callers by default, 5 login attempts a minute per IP address, security headers, and CORS that allows no other origin unless it is listed.
+- **Day 11:** Login page, pages that need a signed-in user, and sign-out in the web app, with the access token kept in memory and refreshed silently.
 
 ## Licence
 

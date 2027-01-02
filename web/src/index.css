@@ -25,6 +25,8 @@
   --brand: #1d4ed8;
   --success: #067647;
   --danger: #b42318;
+  --panel: #1e3a8a;
+  --panel-foreground: #ffffff;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -44,6 +46,7 @@
     --brand: #8fb0ff;
     --success: #5cc28f;
     --danger: #e5766c;
+    --panel: #1b2540;
   }
 }
 
@@ -70,6 +73,8 @@
   --color-brand: var(--brand);
   --color-success: var(--success);
   --color-danger: var(--danger);
+  --color-panel: var(--panel);
+  --color-panel-foreground: var(--panel-foreground);
 }
 
 @layer base {
